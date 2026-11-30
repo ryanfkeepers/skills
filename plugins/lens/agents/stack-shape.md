@@ -36,8 +36,23 @@ travel with the code they test. Order the slices:
 5. wiring
 6. docs
 
+**Split within files.** Whole-file slices rarely meet the size and
+one-concern limits, so cut a file's hunks across slices whenever that keeps
+a slice small or single-purpose: a new type and its first method in one
+slice, the remaining methods in later ones; a store function in the store
+slice, its caller in the business slice. Treat a whole-file slice as the
+exception, for files that are already one concern and small. Size each slice
+by the lines of the hunks it takes, not by its files' sizes. Each slice must
+still be lint-green alone, so land a definition in an earlier slice than its
+first use, and keep a function with the tests that cover it.
+
 Write the plan as split-rev's plan JSON to `<run>/stack-plan.json`:
-`{"splits": [{"title", "files", "hunks"}]}`, earliest first.
+`{"splits": [{"title", "files", "hunks": {"<path>": "<which hunks, in
+words>"}}]}`, earliest first. List every file the slice touches in `files`.
+For each file the slice takes only part of, add a `hunks` entry that names
+its hunks precisely enough to find without ambiguity (the function, type or
+block they add or change). A file with no `hunks` entry goes in whole. Every
+hunk of the revision must land in exactly one slice.
 
 ## Execute
 

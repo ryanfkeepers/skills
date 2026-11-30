@@ -48,14 +48,52 @@ scenarios/e2e.json                  {"cases": [{"id": "e2e-<n>", "given", "when"
 Cover the happy path and the error paths in `design/flow.json` at each
 boundary. Keep each clause to one line of observable state or behavior.
 
+A clause (`given`, `when` or `then`) is a string, or, when it needs
+sub-statements, `{"text": "...", "with": ["..."], "and": ["..."]}`. `with`
+adds a detail of the same subject (an id, a field value); `and` adds a
+further state or outcome. Both are optional, one line each, and read as
+sub-lines of their clause. Example:
+
+```
+Given a foo in "CREATED" status
+  With id=42
+When a call deletes foo id=42
+Then the call responds with status=204
+  And foo id=42 moves to status "DELETED"
+```
+
+## Review page
+
+Once the JSON files are written, build `<run>/scenarios/scenarios.html`: one
+self-contained file (inline CSS and JS, no network, light and dark via
+`prefers-color-scheme`) that the user reads to approve. Layout:
+
+- Title, a one-line subtitle with the case counts, and a nav of anchor links
+  to the sections.
+- One section per contract boundary, then integration, then e2e. Each
+  heading shows the boundary name and a small `<layer>, <n> cases` label.
+- One card per case: monospace id, then three rows labelled GIVEN, WHEN and
+  THEN (distinct colours). Integration cases add a muted `deps:` line.
+  Under a clause's text, indent its `with` lines then its `and` lines, each
+  prefixed WITH or AND in the clause's colour.
+- On a revision, tag the cases that are new or changed since the last pass
+  with a NEW or CHANGED badge, and say so in the subtitle.
+- Embed the cases as a JS array and render them with an escaping helper, so
+  clause text can't break the markup.
+
+Then open it in the user's browser: run `open <path>` (`xdg-open <path>`
+when `open` isn't on PATH). A failed open is not an error, since the file
+path is in the gate's rendering.
+
 ## Approval gate
 
 Append to `<run>/qa/scenarios.jsonl`: `{"question": "Approve these
 scenarios?", "options": ["approve", "revise (add notes)"], "recommendation":
-"approve", "rendering": "<every case as 'GIVEN … WHEN … THEN …', grouped by
-boundary, then integration, then e2e>", "answer": null}` and return
-`needs_input`. On approve, return `done`. Otherwise, revise from the notes
-and ask again.
+"approve", "rendering": "<path to scenarios.html, then every case as 'GIVEN …
+[WITH …] WHEN … [WITH/AND …] THEN … [AND …]', grouped by boundary, then
+integration, then e2e>", "answer":
+null}` and return `needs_input`. On approve, return `done`. Otherwise, revise
+from the notes, rebuild and reopen the page, and ask again.
 
 ## Must not
 
