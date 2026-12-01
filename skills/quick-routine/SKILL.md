@@ -3,8 +3,8 @@ name: quick-routine
 description: >-
   Coordinator that runs a small, already-understood change from request to
   reviewed PR stack: (diagnose) → plan-goal → add-code → self review →
-  codex adversarial review → pseudolinter or fix-my-nits → fix-comments →
-  vibediff → re-review → split and jjdesc → push-pr-stack → address-pr-requests
+  adversarial review → pseudolinter or fix-my-nits → fix-comments →
+  vibediff → re-review → split and jjdesc → push-pr-stack → address-pr-review-comments
   → notify. Takes one input, `plan` (new addition or user-specified change)
   or `check` (bug, cleanup, targeted fixup), plus an optional URL, paste, or
   short explanation. Use when the user invokes /quick-routine, or says
@@ -76,28 +76,31 @@ invoke `add-code` with the plan.
 
 ### 4. Self review
 
-Invoke `pr-review` on the `@` diff (`jj diff --no-pager`). Fix every
+Invoke `code-review` on the `@` diff (`jj diff --no-pager`). Fix every
 finding that is a correctness, security, or error-handling defect, and
 stay inside the plan's scope. Leave style and preference items to Steps 6
 and 7. Keep the unfixed findings for the Step 13 summary.
 
-### 5. Adversarial review (codex)
+### 5. Adversarial review
 
 Give the reviewer only the goal statement and the `@` diff, so its read is
 independent of this session's design.
 
 1. Write the prompt and diff to a temp file. Prompt: "Review this change
    for bugs, risky behavior, and anything a senior engineer would block.
-   Goal: <goal>. For each issue give file, line, the problem in one line,
+   Do not edit any files. Goal: <goal>. For each issue give file, line, the problem in one line,
    and the concrete evidence. Say 'no issues' if there are none."
-2. Run
-   `codex exec -s read-only -C <repo root> --skip-git-repo-check --ephemeral -o <out file> - < <prompt file>`
-   and read `<out file>`.
+2. Use the first reviewer that is available and runs successfully:
+   1. `crush`: `crush run --quiet --cwd <repo root> < <prompt file> > <out file>`,
+      then read `<out file>`.
+   2. `codex`: `codex exec -s read-only -C <repo root> --skip-git-repo-check --ephemeral -o <out file> - < <prompt file>`,
+      then read `<out file>`.
+   3. Claude: a `general-purpose` agent on a Claude model different from
+      this session's (`opus` if this is Sonnet, else `sonnet`), given the
+      same prompt and diff, prefixed with "You are an adversarial
+      reviewer. Assume the change is wrong and try to break it."
 3. Check each reported issue against the code with
    `keepers:adversarial-validator`. Fix the confirmed ones, drop the rest.
-4. `codex` not on PATH → run a `general-purpose` agent with a Claude model
-   different from this session's (`opus` if this is Sonnet, else
-   `sonnet`) on the same prompt and diff, and say so in Step 13.
 
 ### 6. Personal standards
 
@@ -158,7 +161,7 @@ Keep the PR URLs it reports, oldest first.
    nothing else until its completion notice arrives. Automated reviewers
    need that time to comment.
 2. For each PR, oldest first: `jj edit <bookmark>`, then invoke
-   `keepers:address-pr-requests` with the PR URL and mode `auto`. It
+   `keepers:address-pr-review-comments` with the PR URL and mode `auto`. It
    stages its fix revision on the PR tip, which rebases the PRs above it.
 3. After the last PR, push every stack bookmark that moved:
    `jj git push --bookmark <name>` for each.
@@ -167,6 +170,6 @@ Keep the PR URLs it reports, oldest first.
 
 Print a short summary, nothing more: PR URLs, then anything the user
 should still look at (unfixed Step 4 findings, Step 9 post-review fixes,
-the Step 5 fallback reviewer, comments `address-pr-requests` skipped).
+which Step 5 reviewer ran if it was not crush, comments `address-pr-review-comments` skipped).
 Also send a push notification if the `PushNotification` tool is
 available (load it with `ToolSearch` `select:PushNotification`).

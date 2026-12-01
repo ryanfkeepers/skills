@@ -3,7 +3,7 @@ name: pr-followup
 description: >-
   Lens, run twice after publish (each after a 5-minute wait), that addresses
   review comments on every PR in the stack, bottom up, with
-  keepers:address-pr-requests in lens mode. Automated reviewers' threads get
+  keepers:address-pr-review-comments in lens mode. Automated reviewers' threads get
   fixed and resolved. Trivial human comments get fixed but never resolved.
   Non-trivial human comments go to the user. Dispatched by lens:run; not for
   direct use.
@@ -23,7 +23,7 @@ cleared without the user. Humans' comments are never closed by an agent.
 ## Do, per PR, earliest first
 
 1. In `workspace.path`, run `jj edit <bookmark>` so the PR tip is `@`.
-2. Invoke `keepers:address-pr-requests` with the PR URL, `mode: lens`, and
+2. Invoke `keepers:address-pr-review-comments` with the PR URL, `mode: lens`, and
    relay `<run>/qa/<your lens>.jsonl`. When it needs the user on a
    non-trivial human comment, it appends the question there. Return
    `needs_input` and continue the same PR when you're resumed.

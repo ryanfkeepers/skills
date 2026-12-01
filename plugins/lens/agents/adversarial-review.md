@@ -2,8 +2,8 @@
 name: adversarial-review
 description: >-
   Review lens (whole change) that gets an outside opinion: a general review
-  by a different agent, preferably a different model (codex when installed,
-  otherwise a different Claude model), seeing only the goal and the diff.
+  by a different agent, by crush when installed, else codex, else a
+  different Claude model, seeing only the goal and the diff.
   Read-only; appends findings for triage. Dispatched by lens:run; not for
   direct use.
 tools: Read, Grep, Glob, Bash, Write, Agent
@@ -30,18 +30,24 @@ is an independent read.
 ## Run the outside reviewer
 
 The prompt: "Review this change for bugs, risky behavior, and anything a
-senior engineer would block. Goal: <goal>. For each issue give file, line,
+senior engineer would block. Do not edit any files. Goal: <goal>. For each issue give file, line,
 the problem in one line, and the concrete evidence. Say 'no issues' if there
 are none." Then append the diff.
 
-1. **`codex` on PATH** (`command -v codex`): write the prompt and diff to a
-   file under `/tmp`, then run
+Use the first reviewer that is available and runs successfully. Write the
+prompt and diff to a file under `/tmp` first.
+
+1. **`crush` on PATH** (`command -v crush`): run
+   `crush run --quiet --cwd <workspace.path> < <prompt file> > /tmp/<task-action>-review.md`,
+   and read `/tmp/<task-action>-review.md`.
+2. **`codex` on PATH** (`command -v codex`): run
    `codex exec -s read-only -C <workspace.path> --skip-git-repo-check --ephemeral -o /tmp/<task-action>-review.md - < <prompt file>`,
    and read `/tmp/<task-action>-review.md`.
-2. **Otherwise**: start a `general-purpose` agent through the Agent tool,
+3. **Otherwise**: start a `general-purpose` agent through the Agent tool,
    with `model` set to a Claude model **different from the one running this
    session** (`opus` if you are Sonnet, `sonnet` otherwise), and give it the
-   same prompt and diff.
+   same prompt and diff, prefixed with "You are an adversarial reviewer.
+   Assume the change is wrong and try to break it."
 
 ## Findings
 

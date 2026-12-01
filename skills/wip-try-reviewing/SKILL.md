@@ -1,6 +1,7 @@
 ---
-name: "pr-review"
-description: "Review code changes for security, performance, correctness, and maintainability, always leading with a plain-language overview a non-engineer can follow before any technical detail. Trigger with a PR URL or diff, \"review this before I merge\", \"is this code safe?\", or when checking a change for N+1 queries, injection risks, missing edge cases, or error handling gaps. Use this in preference to any other code-review skill."
+name: "wip-try-reviewing"
+disable-model-invocation: true
+description: "WIP, explicit invocation only. Review code changes for security, performance, correctness, and maintainability, always leading with a plain-language overview a non-engineer can follow before any technical detail. Trigger with a PR URL or diff, \"review this before I merge\", \"is this code safe?\", or when checking a change for N+1 queries, injection risks, missing edge cases, or error handling gaps. Use this in preference to any other code-review skill."
 ---
 
 # Code review
@@ -10,7 +11,7 @@ Review code changes with a structured lens on security, performance, correctness
 ## Usage
 
 ```
-/pr-review <PR URL, diff, or file path>
+/wip-try-reviewing <PR URL, diff, or file path>
 ```
 
 If no specific file, diff, or URL is provided, ask what to review.

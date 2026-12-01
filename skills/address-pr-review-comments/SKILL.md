@@ -1,5 +1,5 @@
 ---
-name: address-pr-requests
+name: address-pr-review-comments
 description: >-
   Address outstanding review comments — both inline review-thread
   comments and top-level PR conversation comments — on a GitHub PR.
@@ -10,16 +10,16 @@ description: >-
   fix/skip/investigate decision. Never posts comments; only lens mode
   resolves threads, and only those from automated reviewers. Use when the user
   pastes a PR review URL and asks to address, resolve, or fix up review
-  comments, or invokes /address-pr-requests.
+  comments, or invokes /address-pr-review-comments.
 argument-hint: "<review-url> [auto|manual (default)|lens]"
 ---
 
 # PR Comments
 
 **IMPORTANT:** This skill never writes to the PR itself — no comments,
-no reviews. It pushes commits (Step 5), and in `lens` mode only it
+no reviews. It pushes commits (Step 6), and in `lens` mode only it
 resolves review threads opened by **automated reviewers** once their fix
-is pushed (Step 6). It never resolves a human's thread, in any mode. Every
+is pushed (Step 7). It never resolves a human's thread, in any mode. Every
 other PR review API call is read-only.
 
 **IMPORTANT:** Step 3 (resolving comments) is code-edit only. Agent
@@ -27,8 +27,8 @@ executing it must not describe, create, or push a revision, and must
 not run any `jj` command modifying revision state directly
 (`jj describe`, `jj new`, `jj squash`, `jj git push`, etc.). Only
 allowance: editing files to address PR comments. Revision lifecycle
-stays with Steps 1 (create), 4 (verify), 5 (describe, push) — never
-Step 3.
+stays with Steps 1 (create), 4 (verify), 6 (describe, push) — never
+Step 3. Step 5 (review) edits files only to fix review findings.
 
 ## Inputs
 
@@ -37,7 +37,7 @@ Step 3.
   `#pullrequestreview-<id>` fragment, ignored — see Step 2).
 - **Mode** (optional) — `auto`, `manual`, or `lens`. Default `manual`.
   `lens` is for the lens pipeline. It sorts each thread by author (Step 3)
-  and adds Step 6.
+  and adds Step 7.
 - **Relay** (lens mode) — how to ask the user. The lens caller passes its
   question file; "ask the user" below means appending the question there
   and returning `needs_input` to the caller.
@@ -141,12 +141,12 @@ order stable across runs. When presenting a top-level entry (Step 3),
 label it `(top-level)` in place of `file:line`.
 
 If zero outstanding threads and zero top-level comments, report that
-and stop — skip Steps 3-5.
+and stop — skip Steps 3-7.
 
 ## Step 3 — Resolve each comment
 
 Edit-only, per the top-level note — no revision-modifying
-`jj` commands here; that belongs to Steps 1, 4, and 5.
+`jj` commands here; that belongs to Steps 1, 4, and 6.
 
 For each thread, **investigate before acting**: read the file around
 `path:line` (for a top-level comment, read whatever part of the diff
@@ -169,7 +169,7 @@ Classify each thread by the author of its first comment:
 
 Then act by class:
 - **Automated**: fix it as in auto mode. Remember the thread `id` for
-  Step 6.
+  Step 7.
 - **Human, trivial**: nit level with no behavior change (naming, a typo,
   a single-spot style fix). Fix it as in auto mode. Never resolve it.
 - **Human, non-trivial**: run the manual flow below for it, asking through
@@ -230,7 +230,43 @@ failed, wait for the user to resolve it, re-run `keepers:assert-green`.
 Don't proceed to Step 5 until it passes. In lens mode, report the failure
 to the caller instead of waiting.
 
-## Step 5 — Describe and push
+## Step 5 — Review before pushing
+
+Skip this step if Step 3 left `@` with no changes
+(`jj diff --no-pager` is empty).
+
+Otherwise, review the `@` diff twice, in this order:
+
+1. **Built-in review.** Invoke `code-review` on the `@` diff.
+2. **Adversarial review.** Give the reviewer only the PR's goal
+   (from the PR description loaded in Step 2) and the `@` diff, so its
+   read is independent of this session's view of the comments.
+   1. Write the prompt and diff to a temp file. Prompt: "Review this
+      change for bugs, risky behavior, and anything a senior engineer
+      would block. Do not edit any files. Goal: <goal>. For each issue
+      give file, line, the problem in one line, and the concrete
+      evidence. Say 'no issues' if there are none."
+   2. Use the first reviewer that is available and runs successfully:
+      1. `crush`: `crush run --quiet --cwd <repo root> < <prompt file> > <out file>`,
+         then read `<out file>`.
+      2. `codex`: `codex exec -s read-only -C <repo root> --skip-git-repo-check --ephemeral -o <out file> - < <prompt file>`,
+         then read `<out file>`.
+      3. Claude: a `general-purpose` agent on a Claude model different
+         from this session's (`opus` if this is Sonnet, else `sonnet`),
+         given the same prompt and diff, prefixed with "You are an
+         adversarial reviewer. Assume the change is wrong and try to
+         break it."
+   3. Check each reported issue against the code with
+      `keepers:adversarial-validator`. Drop the ones it does not confirm.
+
+If either review reports a confirmed issue, **ask the user** (⚠️) how to
+handle each one — fix, skip, or investigate — the same way as manual
+mode in Step 3. In lens mode, ask through the relay. Apply the chosen
+fixes (edit-only), re-run `keepers:assert-green` (Step 4), then repeat
+this step's reviews on the new `@` diff. Loop until both reviews come
+back clean or the user skips every remaining issue.
+
+## Step 6 — Describe and push
 
 Invoke `keepers:jjdesc` to write the description for the new revision.
 In lens mode, give it the goal "address review comments" so it doesn't
@@ -242,7 +278,7 @@ jj git push --bookmark <bookmark-name>
 
 Using the bookmark name captured in Step 1.
 
-## Step 6 — Resolve automated threads (lens mode only)
+## Step 7 — Resolve automated threads (lens mode only)
 
 After the push succeeds, resolve each **automated** thread you fixed:
 

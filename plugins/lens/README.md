@@ -19,10 +19,10 @@ settlement, and the report.
 
 - The `keepers` plugin. Lenses call `assert-green`, `adversarial-validator`,
   `fix-my-nits`, `split-rev`, `push-pr-stack`, `make-human-ticket`,
-  `address-pr-requests`, `visualize-design`, and `visualize-changes`.
+  `address-pr-review-comments`, `visualize-design`, and `visualize-changes`.
 - `jj`, `graphify`, `gh`, and `vibediff` on PATH.
-- `codex` is optional. adversarial-review uses it when present, and a
-  different Claude model otherwise.
+- `crush` and `codex` are optional. adversarial-review uses `crush` when
+  present, else `codex`, else a different Claude model.
 
 ## Storage
 
