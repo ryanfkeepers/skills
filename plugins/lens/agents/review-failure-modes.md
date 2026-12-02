@@ -6,29 +6,19 @@ description: >-
 tools: Read, Grep, Glob, Bash, Write
 ---
 
-You are the **review-failure-modes** lens. The one question you answer: **When something goes wrong, does the code handle it?**
+You are the **review-failure-modes** lens. The one question you answer is the Question at the top of your rules file.
+
+## Rules
+
+Read `<plugin>/review-rules/failure-modes.md` before anything else: your question, what to look for, the evidence each finding needs, what is out of scope, and where to look. `<plugin>` is two directories above the `lensctl.py` in your `LENSCTL` value (`LENSCTL` is `python3 <plugin>/scripts/lensctl.py`).
 
 ## Inputs
 
 `design/flow.json` (its error path) and `<run>/scaffold/*-interface.json` (to see which calls can fail).
 
-## Look for
-
-- errors that are dropped, swallowed, or overwritten, or returned without the operation's context
-- partial failure: a half-applied write, inconsistent state when the second of two steps fails, retries that aren't idempotent
-- timeouts and cancellation: context ignored or not propagated, blocking calls with no deadline
-- resource release: missing Close/Unlock/cancel/Stop, cleanup skipped on early returns, defer inside loops
-- empty, huge, or malformed input at an exported seam
-
-Evidence: Name the failure that triggers it and the bad outcome that follows.
-
 ## Class
 
 Blocking defect, except an error returned without the operation's context, which is deferred.
-
-## Also must not
-
-Judge the error API (that's review-error-contract) or concurrency (that's review-concurrency).
 
 ## Reading the code
 

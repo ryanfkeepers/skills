@@ -183,6 +183,7 @@ class Page:
 
     TOOL = "viz-shell"
     BLOCK_TYPES = "diagram, walkthrough, html"
+    HAS_OVERVIEW = True  # a page may turn the Overview tab off; it then opens on its first tab
 
     def __init__(self, spec):
         self.spec = spec
@@ -321,14 +322,18 @@ class Page:
         self.validate()
         tabs = self.spec["tabs"]
         panels = [self.render_group(t) if t.get("children") else self.render_tab(t, t["key"]) for t in tabs]
-        keys = ["overview"] + [t["key"] for t in tabs]
+        keys = (["overview"] if self.HAS_OVERVIEW else []) + [t["key"] for t in tabs]
 
         radios = "".join(
             f'<input type="radio" class="vc-radio" name="vc-tab" id="vc-t-{k}" value="{k}"'
-            f'{" checked" if k == "overview" else ""} aria-label="{esc(self.tab_title(k))}">'
+            f'{" checked" if k == keys[0] else ""} aria-label="{esc(self.tab_title(k))}">'
             for k in keys
         )
-        labels = ['<label for="vc-t-overview">Overview</label>']
+        labels = ['<label for="vc-t-overview">Overview</label>'] if self.HAS_OVERVIEW else []
+        overview_panel = (
+            f'<section class="vc-panel" id="vc-p-overview">{self.render_overview(tabs)}</section>'
+            if self.HAS_OVERVIEW else ""
+        )
         for i, t in enumerate(tabs, 1):
             labels.append(
                 f'<label for="vc-t-{t["key"]}"><span class="vc-num">{i}</span>{esc(t["title"])}{self.badge(t)}</label>'
@@ -338,7 +343,7 @@ class Page:
             + radios
             + f'<nav class="vc-tabs" aria-label="Agenda">{"".join(labels)}</nav>'
             + '<main class="vc-panels">'
-            + f'<section class="vc-panel" id="vc-p-overview">{self.render_overview(tabs)}</section>'
+            + overview_panel
             + "".join(panels)
             + "</main>"
             + self.render_footer()

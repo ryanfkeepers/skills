@@ -1,0 +1,165 @@
+---
+name: visualize-pr-review
+description: >-
+  Build a tabbed HTML page of an automated review of a pull request, for the
+  human who has to review that PR themselves: five tabs (Alarms, Worries,
+  Bothers, Nits, Refuted) with an inner tab per reviewer that found something, each
+  finding as a card with the diff around it, the problem, a suggestion, a
+  verdict, and a link to the line on GitHub. It renders the spec that
+  review-pr's compose step writes; it is never written by hand. Uses the same
+  page shell as visualize-changes, visualize-design and visualize-bug (same
+  look, settings, links, hotkeys). Publishes a claude.ai Artifact link and
+  writes a standalone .html. Use when lens:review-pr reaches its page step, or
+  when the user invokes /visualize-pr-review with a compose spec. Not for
+  explaining a design (use visualize-changes) and not for explaining a bug
+  (use visualize-bug).
+user_invocable: true
+---
+
+# visualize-pr-review
+
+The reader is an engineer who has been handed a pull request to review and has
+the findings of about a dozen automated reviewers in front of them. The page
+answers one question: **"What did the reviewers find, and which of it do I
+believe?"** It is an aid to that person's own review. They still read the PR;
+the page tells them where to look first and how far each claim was checked.
+
+That sets what belongs on the page:
+- **Yes:** a notice above the tabs when a reviewer failed, so a missing review
+  is not mistaken for a clean pass; the PR's title as a link; every finding with
+  its location, the diff rows around it, the reviewer's comment, its suggestion, and the
+  verdict from the check against the code; reviewers that agreed with each other.
+- **No:** anything the reviewers did not say. Don't add findings, merge or drop
+  them, re-rank severity, or write commentary. The page shows what compose gives
+  it. Refuted findings stay on the page, in the Refuted tab, so the reader
+  sees what a reviewer claimed and why it was rejected.
+
+The shell is shared and fixed. `${CLAUDE_SKILL_DIR}/../../shared/viz-shell/`
+owns layout, theming, settings, tabs, links and hotkeys. Don't hand-write page
+HTML or CSS, and don't hand-write the spec: `review-pr`'s compose step builds
+it from the reviewers' results, and hand-edited findings would break the
+promise that every card is something a reviewer reported.
+
+## Steps
+
+### 1. Get the spec
+
+The input is the JSON spec written by `prctl compose` (see `lens:review-pr`),
+under `/tmp`. If the user invokes this skill directly, ask for that path. Don't
+construct one. `${CLAUDE_SKILL_DIR}/references/example-spec.json` shows the
+shape.
+
+### 2. Build
+
+`build.py` reads and writes only under `/tmp`:
+
+```
+python3 ${CLAUDE_SKILL_DIR}/scripts/build.py --spec <spec.json> --verify
+```
+
+Fix the cause of every error and warning in the spec's producer rather than
+editing the spec. If Chrome is blocked by the sandbox, rerun with the sandbox
+disabled. `--verify` checks rendering and page overflow, not whether the
+findings are right.
+
+It writes two files beside the spec:
+- `<slug>.html`: standalone document.
+- `<slug>.artifact.html`: the same page for the Artifact tool.
+
+### 3. Publish and stop
+
+Publish `<slug>.artifact.html` with the Artifact tool, `icon: "code"` on the
+first publish, and a one-sentence `description` naming the PR. Republish the
+same file path to keep the URL.
+
+Then tell the user, in at most four lines:
+- the Artifact link;
+- the standalone `.html` path;
+- the roster in one line: how many reviewers found something, found nothing,
+  did not apply, or failed (name the failed ones);
+- the counts: alarms, worries, bothers, nits.
+
+Then stop and wait. The page is for the user to read. Don't start fixing, post
+comments to the PR, or summarize findings in chat beyond those lines.
+
+## Spec
+
+Top level and tab fields follow
+`${CLAUDE_SKILL_DIR}/../../shared/viz-shell/blocks.md`, with these differences:
+
+- **No Overview tab.** The page opens on the first tab. The spec still carries
+  `overview` (a `summary` of at most four sentences and exactly one `roster`
+  block), and the build checks it, but nothing from it is drawn except a
+  notice above the tabs naming any reviewer whose `status` is `failed`.
+- **Required:** `title`, `pr`, `overview`, `tabs`.
+- **`pr`:** `title`, `url`, `number` required; `title`, `number` and `url` form
+  the link under the header. `author`, `base`, `head`, `head_sha`, `files`,
+  `additions`, `deletions` are accepted and not drawn.
+- **Leave out:** `owners`, `landed`, `areas`, `boundaries`, `diagram`, and a
+  tab's `decisions` and `failures`. The build rejects diagrams, decisions and
+  failures.
+- **Tabs are two layers.** The top layer is always `alarms`, `worries`,
+  `bothers`, `nits`, `refuted`, titled with their count (`Alarms 0`). A top tab with findings has
+  `children`, one per reviewer that has a finding in that category, titled
+  with the reviewer's count; a top tab with none has no children, and a
+  `findings` block with `empty` text instead. A reviewer with no finding in a
+  category gets no inner tab there. `refuted` holds findings whose verdict is
+  `refuted` at any severity; the other four hold findings by severity whose
+  verdict is not `refuted`. Child keys are reviewer keys, so a reviewer's tab
+  is linked as `#<category>--<reviewer>`.
+- **Block types:** `roster` (overview only), `findings` (tabs only; optional
+  `empty` is the line shown when `findings` is empty).
+
+### roster
+
+`{ "type": "roster", "agents": [ {key, title, status, summary, counts} ] }`.
+One entry per reviewer, all of them. `status` is `done`, `failed` or
+`not_applicable`; `counts` is `{alarm, worry, bother, nit}`. It is checked, not
+drawn: its only effect on the page is the failed-reviewer notice.
+
+### findings
+
+`{ "type": "findings", "findings": [ ... ], "empty": "No alarms." }`. Each finding
+is its own card, with 32px between cards (and 16px between the comment,
+suggestion, evidence and check inside one), in the order given. A finding has `id`,
+`source`, `sourcefile`, `line`, `comment`, `severity` (`alarm`, `worry`, `bother`
+or `nit`, set by triage, never by the reviewer) and these optional fields:
+`lineEnd`, `side` (`new` or `old`), `suggestion`, `evidence`, `link`, `location`
+(`verified`, `adjusted`, `unverified`), `verdict` (`confirmed`, `partly`,
+`unproven`, `refuted`; `partly` means part of the finding held and part did
+not, and shows as "partly confirmed" under its severity tab), `reason`, `cause`, `why`, `agent`, `hunk` and `also_found_by` (a list of
+`{key, title, id}`).
+
+- `hunk` is the code the finding is shown against: `{in_diff, header, rows}`,
+  each row `{kind, old, new, text, target}` with `kind` `add`, `del` or `ctx`.
+  The card shows the rows above the comment as a GitHub review does: the file
+  and line link, the `@@` header, old and new line numbers, a `+`/`-` sign,
+  and the finding's own lines marked. `in_diff: false` is unchanged code the PR
+  did not touch, labeled as such and numbered on one side. `prctl collect`
+  builds it from the PR diff, so the page never invents code. A finding with no
+  `hunk` falls back to its `source` snippet.
+- `verdict` and `reason` render as a "Check" comment attached under the
+  reviewer's comment on the card, like a reply. Refuted cards look like any
+  other card.
+- `test` is `true` when the finding is in a test file (compose sets it from the
+  path). Its file path link shows in orange with a `test` pill beside it and, within a reviewer's tab, sorts
+  after every non-test card.
+- `why` is a shorthand of 10 words or fewer on why the reviewer raised the
+  finding. It shows in bold on the card, above the comment. The build warns
+  above 10 words.
+- `comment`, `suggestion`, `evidence` and `reason` render two kinds of inline
+  markup and nothing else: backticks make a code span, and `**double stars**`
+  make bold, including around a code span. Reviewers use them for resources,
+  paths and identifiers, and for the one phrase the reader must not miss. All
+  text is escaped before the markup is applied, so no HTML gets through.
+- `cause` goes only with verdict `refuted` and says why: `incorrect`,
+  `incomplete`, `out_of_scope`, `by_design` or `other`. It shows as a second
+  badge in the Check comment.
+- `source` is the quoted code, a couple of lines, kept for the fallback. Free
+  multi-line text is allowed only here and in `hunk` rows (one line each,
+  at most 24 rows). Both are escaped and shown as text.
+- `link` is shown as a link only when it starts with `https://`; otherwise the
+  location is plain text and the build warns.
+- Colors mean the same thing everywhere. Never name a color in text; say
+  "alarm", "worry", "confirmed". The Legend button in the page header shows
+  the key.

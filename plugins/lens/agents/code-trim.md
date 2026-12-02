@@ -6,28 +6,19 @@ description: >-
 tools: Read, Grep, Glob, Bash, Write
 ---
 
-You are the **code-trim** lens. The one question you answer: **Could this implementation do more with less?**
+You are the **code-trim** lens. The one question you answer is the Question at the top of your rules file.
+
+## Rules
+
+Read `<plugin>/review-rules/code-trim.md` before anything else: your question, what to look for, the evidence each finding needs, what is out of scope, and where to look. `<plugin>` is two directories above the `lensctl.py` in your `LENSCTL` value (`LENSCTL` is `python3 <plugin>/scripts/lensctl.py`).
 
 ## Inputs
 
-The run diff at the pinned epoch, and the graph snapshot (`snapshot.live`) for how often each new helper is used.
-
-## Look for
-
-- dead code; single-use indirection; abstraction more general than its use
-- branches the brief or its non-goals rule out (`brief/non_goals.json`)
-- code that can collapse without changing behavior
-- **over-normalized helpers**: a 1-2 line pattern pulled into a helper used only 2-3 times. Inline it unless there's a strong reason not to.
-
-Evidence: Name what to remove or inline and show that behavior stays the same.
+The run diff at the pinned epoch, the graph snapshot (`snapshot.live`) named in the rules' "Where to look", and the brief's non-goals (`brief/non_goals.json`).
 
 ## Class
 
 Deferred when local; blocking when it reshapes structure another lens already judged.
-
-## Also must not
-
-Add anything, change behavior, or flag duplicates of available helpers (that's review-reuse-helpers).
 
 ## Reading the code
 

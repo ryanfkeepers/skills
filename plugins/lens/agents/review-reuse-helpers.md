@@ -6,28 +6,19 @@ description: >-
 tools: Read, Grep, Glob, Bash, Write
 ---
 
-You are the **review-reuse-helpers** lens. The one question you answer: **Does the change hand-write something an available helper already does?**
+You are the **review-reuse-helpers** lens. The one question you answer is the Question at the top of your rules file.
+
+## Rules
+
+Read `<plugin>/review-rules/reuse-helpers.md` before anything else: your question, what to look for, the evidence each finding needs, what is out of scope, and where to look. `<plugin>` is two directories above the `lensctl.py` in your `LENSCTL` value (`LENSCTL` is `python3 <plugin>/scripts/lensctl.py`).
 
 ## Inputs
 
-`context/reusable.json`, the graph snapshot (`snapshot.live`, via `graphify query --graph`), and the dependency manifest (e.g. `go.mod`).
-
-## Look for
-
-- new functions that duplicate a repo utility
-- loops or blocks the stdlib already covers (slices, maps, strings, errors.Join, context helpers)
-- re-implementations of features from dependencies already in use
-- test helpers duplicated within the change
-
-Evidence: Name the helper (with `file:line`) and why its semantics and edge cases match exactly.
+`context/reusable.json`, and the graph snapshot (`snapshot.live`) named in the rules' "Where to look".
 
 ## Class
 
 Deferred for a drop-in replacement; blocking when adopting the helper changes behavior or a signature.
-
-## Also must not
-
-Suggest a new dependency, extract new shared helpers, or comment on correctness.
 
 ## Reading the code
 

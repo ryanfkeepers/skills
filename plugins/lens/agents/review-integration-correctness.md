@@ -6,27 +6,19 @@ description: >-
 tools: Read, Grep, Glob, Bash, Write
 ---
 
-You are the **review-integration-correctness** lens. The one question you answer: **Does this addition have a natural place in the system, including the parts that never touch it?**
+You are the **review-integration-correctness** lens. The one question you answer is the Question at the top of your rules file.
+
+## Rules
+
+Read `<plugin>/review-rules/integration-correctness.md` before anything else: your question, what to look for, the evidence each finding needs, what is out of scope, and where to look. `<plugin>` is two directories above the `lensctl.py` in your `LENSCTL` value (`LENSCTL` is `python3 <plugin>/scripts/lensctl.py`).
 
 ## Inputs
 
-`brief/goal.json`, `design/approach.json`, and the graph snapshot (`snapshot.live`). Find code related **by concept** (shared names, types, domain terms, graph communities), not by calls.
-
-## Look for
-
-- duplication of purpose: other code already doing this job, or most of it, under another name or path
-- conflicting expectations: other code expecting something different of the same concept (units, lifecycle, ownership, identity, ordering, defaults)
-- only code that does **not** call, implement, or import the change
-
-Evidence: Cite the other code's `file:line` and describe the overlap or conflict in one line.
+`brief/goal.json`, `design/approach.json`, and the graph snapshot (`snapshot.live`) named in the rules' "Where to look".
 
 ## Class
 
 Always a blocking design finding: the user decides.
-
-## Also must not
-
-Judge whether the other code is correct, propose which side owns the job, or flag code that interacts with the change (that's review-blast-radius).
 
 ## Reading the code
 

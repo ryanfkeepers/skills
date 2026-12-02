@@ -15,6 +15,7 @@
   --mod: #8a5a00;  --mod-bg: #fbf0d4;
   --cont: #1f5fbf;
   --code-kw: #8a3ffc; --code-ty: #0e6f7a; --code-fn: #1f5fbf; --code-str: #1d7a43; --code-num: #a04c00; --code-com: #6b7785;
+  --code-inline: #0a6a96;
   /* the viewer's own monospace font for every role: whatever they read code in all day */
   --font-display: monospace;
   --font-body: monospace;
@@ -37,6 +38,7 @@
     --mod-line: color-mix(in srgb, var(--mod) 55%, var(--bg));
     --del-line: color-mix(in srgb, var(--del) 55%, var(--bg));
     --code-kw: #c49bff; --code-ty: #6cc7d1; --code-fn: #82aaff; --code-str: #8fd19e; --code-num: #f0a868; --code-com: #7b8794;
+    --code-inline: #62c3e6;
     color-scheme: dark;
   }
 }
@@ -48,6 +50,7 @@
   --mod-line: color-mix(in srgb, var(--mod) 55%, var(--bg));
   --del-line: color-mix(in srgb, var(--del) 55%, var(--bg));
   --code-kw: #c49bff; --code-ty: #6cc7d1; --code-fn: #82aaff; --code-str: #8fd19e; --code-num: #f0a868; --code-com: #7b8794;
+  --code-inline: #62c3e6;
   color-scheme: dark;
 }
 
@@ -68,6 +71,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 .vc *, .vc *::before, .vc *::after { box-sizing: border-box; }
 .vc h1, .vc h2, .vc h3 { text-wrap: balance; margin: 0; }
 .vc code, .vc .vc-mono { font-family: var(--font-mono); font-size: 0.92em; }
+/* inline code (not code blocks) is teal-blue; :where keeps this at zero specificity so a component's own code color still wins */
+:where(.vc :not(pre) > code) { color: var(--code-inline); }
 
 /* header */
 .vc-head { display: grid; gap: 6px; padding-block-end: 20px; }

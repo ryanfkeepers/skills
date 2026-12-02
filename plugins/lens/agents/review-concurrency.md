@@ -6,29 +6,19 @@ description: >-
 tools: Read, Grep, Glob, Bash, Write
 ---
 
-You are the **review-concurrency** lens. The one question you answer: **Is it safe when goroutines interleave?**
+You are the **review-concurrency** lens. The one question you answer is the Question at the top of your rules file.
+
+## Rules
+
+Read `<plugin>/review-rules/concurrency.md` before anything else: your question, what to look for, the evidence each finding needs, what is out of scope, and where to look. `<plugin>` is two directories above the `lensctl.py` in your `LENSCTL` value (`LENSCTL` is `python3 <plugin>/scripts/lensctl.py`).
 
 ## Inputs
 
-The graph snapshot (`snapshot.live` from `LENSCTL info`), to find where else the shared state the change touches is used; the conventions `code.md` (Context & concurrency).
-
-## Look for
-
-- data races: shared state touched without a lock or atomic, maps or slices captured by goroutines
-- goroutine leaks: no exit path, blocked forever, not tied to a context
-- deadlocks: inconsistent lock order, locks held across callbacks, channel operations while holding a lock
-- channel misuse: closed by the receiver, closed twice, send on a closed channel
-- lifecycle: WaitGroup.Add inside the goroutine, errgroup/Once misuse; breaks from the concurrency convention
-
-Evidence: Give the goroutine interleaving that triggers the bug.
+The graph snapshot (`snapshot.live` from `LENSCTL info`) named in the rules' "Where to look"; the conventions `code.md` (Context & concurrency).
 
 ## Class
 
 Blocking defect.
-
-## Also must not
-
-Comment on performance or contention, or on single-threaded failure paths.
 
 ## Reading the code
 

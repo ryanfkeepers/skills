@@ -1,0 +1,386 @@
+{
+  "title": "PR Review",
+  "eyebrow": "acme/ledger #482 \u00b7 9f3c1a7 \u00b7 by dmarsh",
+  "pr": {
+    "title": "Batch transfers endpoint",
+    "url": "https://github.com/acme/ledger/pull/482",
+    "number": 482,
+    "author": "dmarsh",
+    "base": "main",
+    "head": "batch-transfers",
+    "head_sha": "9f3c1a7be04d52c8a1f6d3b97e20c4f58a6b1d03",
+    "files": 14,
+    "additions": 612,
+    "deletions": 87
+  },
+  "overview": {
+    "summary": "7 reviewers examined acme/ledger#482 at 9f3c1a7. They reported 8 findings: 3 alarms, 2 worries, 1 bother and 2 nits. One reviewer failed, so that angle was not reviewed.",
+    "blocks": [
+      {
+        "type": "roster",
+        "title": "Reviewers",
+        "agents": [
+          {
+            "key": "security",
+            "title": "Security",
+            "status": "done",
+            "summary": "Two issues in how the transfer endpoint builds queries and checks the caller.",
+            "counts": {
+              "alarm": 1,
+              "worry": 1
+            }
+          },
+          {
+            "key": "correctness",
+            "title": "Correctness",
+            "status": "done",
+            "summary": "The batch total loses cents; one loop bound looks wrong but is not.",
+            "counts": {
+              "alarm": 1,
+              "worry": 1,
+              "nit": 1
+            }
+          },
+          {
+            "key": "blast-radius",
+            "title": "Blast radius",
+            "status": "done",
+            "summary": "Balance changed units and a caller was not updated.",
+            "counts": {
+              "bother": 1
+            }
+          },
+          {
+            "key": "code-review",
+            "title": "Code review",
+            "status": "done",
+            "summary": "General read of the diff.",
+            "counts": {
+              "alarm": 1,
+              "nit": 1
+            }
+          },
+          {
+            "key": "performance",
+            "title": "Performance",
+            "status": "done",
+            "summary": "Checked the new loops and queries; nothing scales badly.",
+            "counts": {}
+          },
+          {
+            "key": "concurrency",
+            "title": "Concurrency",
+            "status": "not_applicable",
+            "summary": "The change starts no goroutines and touches no shared state.",
+            "counts": {}
+          },
+          {
+            "key": "adversarial",
+            "title": "Outside review",
+            "status": "failed",
+            "summary": "crush exited with an error before it returned a review.",
+            "counts": {}
+          }
+        ]
+      }
+    ]
+  },
+  "tabs": [
+    {
+      "key": "alarms",
+      "title": "Alarms 3",
+      "lede": "Definite bugs, or would put data or users at risk.",
+      "children": [
+        {
+          "key": "security",
+          "title": "Security 1",
+          "blocks": [
+            {
+              "type": "findings",
+              "findings": [
+                {
+                  "id": "security-1",
+                  "agent": "security",
+                  "source": "q := fmt.Sprintf(\"SELECT * FROM transfers WHERE account = '%s'\", r.URL.Query().Get(\"account\"))\nrows, err := h.db.Query(q)",
+                  "sourcefile": "internal/transfer/handler.go",
+                  "line": 61,
+                  "comment": "The `account` query parameter is placed **straight into the SQL text**. A caller can send a value that ends the string and appends their own statement.",
+                  "severity": "alarm",
+                  "link": "https://github.com/acme/ledger/pull/482/files#diff-2d9e08e44543ad71350847060e55fd5b2ae5e72abf338e272930e21cf8dbc2b1R61-R62",
+                  "location": "verified",
+                  "lineEnd": 62,
+                  "suggestion": "Pass the value as a bound parameter with a placeholder instead of formatting it into the query.",
+                  "evidence": "account=x' OR '1'='1 returns every account's transfers.",
+                  "verdict": "confirmed",
+                  "reason": "the validator reproduced the string concatenation at the cited lines",
+                  "hunk": {
+                    "in_diff": true,
+                    "header": "@@ -58,6 +58,8 @@ func (h *Handler) Transfers(w http.ResponseWriter, r *http.Request) {",
+                    "rows": [
+                      {
+                        "kind": "ctx",
+                        "old": 58,
+                        "new": 58,
+                        "text": "\tacct := r.URL.Query().Get(\"account\")",
+                        "target": false
+                      },
+                      {
+                        "kind": "del",
+                        "old": 59,
+                        "new": null,
+                        "text": "\trows, err := h.db.Query(transfersByAccount, acct)",
+                        "target": false
+                      },
+                      {
+                        "kind": "add",
+                        "old": null,
+                        "new": 59,
+                        "text": "\tq := fmt.Sprintf(\"SELECT * FROM transfers WHERE account = '%s'\", acct)",
+                        "target": true
+                      },
+                      {
+                        "kind": "add",
+                        "old": null,
+                        "new": 60,
+                        "text": "\trows, err := h.db.Query(q)",
+                        "target": true
+                      },
+                      {
+                        "kind": "ctx",
+                        "old": 60,
+                        "new": 61,
+                        "text": "\tif err != nil {",
+                        "target": false
+                      }
+                    ]
+                  },
+                  "why": "Unvalidated input reaches the SQL query"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "correctness",
+          "title": "Correctness 1",
+          "blocks": [
+            {
+              "type": "findings",
+              "findings": [
+                {
+                  "id": "correctness-1",
+                  "agent": "correctness",
+                  "source": "total += amt.Cents / 100",
+                  "sourcefile": "internal/transfer/ledger.go",
+                  "line": 118,
+                  "comment": "**Integer division drops the cents** on every transfer before they are summed. A batch of small transfers can report a total well below the true amount.",
+                  "severity": "alarm",
+                  "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR118",
+                  "location": "verified",
+                  "evidence": "three transfers of 99 cents sum to 0 instead of 297 cents.",
+                  "verdict": "confirmed",
+                  "reason": "the cited line divides before adding; the field is an int64",
+                  "also_found_by": [
+                    {
+                      "key": "code-review",
+                      "title": "Code review",
+                      "id": "code-review-1"
+                    }
+                  ],
+                  "why": "Integer division drops cents on every transfer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "code-review",
+          "title": "Code review 1",
+          "blocks": [
+            {
+              "type": "findings",
+              "findings": [
+                {
+                  "id": "code-review-1",
+                  "agent": "code-review",
+                  "source": "total += amt.Cents / 100",
+                  "sourcefile": "internal/transfer/ledger.go",
+                  "line": 118,
+                  "comment": "Cents are divided by 100 before they are added, which truncates each amount.",
+                  "severity": "alarm",
+                  "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR118",
+                  "location": "verified",
+                  "verdict": "confirmed",
+                  "reason": "same finding as the correctness reviewer",
+                  "also_found_by": [
+                    {
+                      "key": "correctness",
+                      "title": "Correctness",
+                      "id": "correctness-1"
+                    }
+                  ],
+                  "why": "Division truncates each amount before summing"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "worries",
+      "title": "Worries 1",
+      "lede": "Potential bugs or misbehavior in edge cases.",
+      "children": [
+        {
+          "key": "security",
+          "title": "Security 1",
+          "blocks": [
+            {
+              "type": "findings",
+              "findings": [
+                {
+                  "id": "security-2",
+                  "agent": "security",
+                  "source": "if token == \"\" {\n\treturn nil // anonymous reads allowed\n}",
+                  "sourcefile": "internal/transfer/auth.go",
+                  "line": 34,
+                  "comment": "A request with **no token is treated as allowed**. The earlier code rejected it with a `401`.",
+                  "severity": "worry",
+                  "link": "https://github.com/acme/ledger/pull/482/files#diff-8985d32b8436c11fb5d36378d615f7f2a54efef735467a2987128e26c4f2eca9R34-R36",
+                  "location": "verified",
+                  "lineEnd": 36,
+                  "suggestion": "Return an unauthorized error when the token is empty, unless anonymous reads are a deliberate product decision.",
+                  "verdict": "unproven",
+                  "reason": "no caller was found that reaches this path without a token, but middleware order was not checked",
+                  "why": "A request with no token is allowed"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "bothers",
+      "title": "Bothers 1",
+      "lede": "Conformance, standards, or quality degradations and misalignment.",
+      "children": [
+        {
+          "key": "blast-radius",
+          "title": "Blast radius 1",
+          "blocks": [
+            {
+              "type": "findings",
+              "findings": [
+                {
+                  "id": "blast-radius-1",
+                  "agent": "blast-radius",
+                  "source": "func (s *Store) Balance(ctx context.Context, id string) (int64, error) {",
+                  "sourcefile": "internal/store/accounts.go",
+                  "line": 77,
+                  "comment": "`Balance` now returns **cents instead of whole units**. The `reports` package and two exporters call it and still treat the value as whole units.",
+                  "severity": "bother",
+                  "link": "https://github.com/acme/ledger/blob/9f3c1a7be04d52c8a1f6d3b97e20c4f58a6b1d03/internal/store/accounts.go#L77",
+                  "location": "verified",
+                  "evidence": "reports/summary.go:52 formats the result as dollars with no conversion.",
+                  "verdict": "confirmed",
+                  "reason": "the caller at reports/summary.go:52 was read and has no conversion",
+                  "why": "Callers still treat the changed return value as whole units"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "nits",
+      "title": "Nits 2",
+      "lede": "Styling, neatness, simplifications, and other superficials.",
+      "children": [
+        {
+          "key": "correctness",
+          "title": "Correctness 1",
+          "blocks": [
+            {
+              "type": "findings",
+              "findings": [
+                {
+                  "id": "correctness-3",
+                  "agent": "correctness",
+                  "source": "return fmt.Errorf(\"transfer failed\")",
+                  "sourcefile": "internal/transfer/ledger.go",
+                  "line": 152,
+                  "comment": "The error drops the account and the underlying cause, so a failed batch cannot be traced from logs.",
+                  "severity": "nit",
+                  "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR152",
+                  "location": "verified",
+                  "suggestion": "Wrap the cause with %w and include the account id.",
+                  "why": "Error loses the account and underlying cause"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "code-review",
+          "title": "Code review 1",
+          "blocks": [
+            {
+              "type": "findings",
+              "findings": [
+                {
+                  "id": "code-review-2",
+                  "agent": "code-review",
+                  "source": "t.Skip(\"flaky\")",
+                  "sourcefile": "internal/transfer/handler_test.go",
+                  "line": 20,
+                  "comment": "A test that covers the new handler is skipped in this change.",
+                  "severity": "nit",
+                  "link": "https://github.com/acme/ledger/blob/9f3c1a7be04d52c8a1f6d3b97e20c4f58a6b1d03/internal/transfer/handler_test.go#L20",
+                  "location": "unverified",
+                  "why": "A skipped test leaves the new handler uncovered"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "refuted",
+      "title": "Refuted 1",
+      "lede": "The check against the code found these wrong; each card carries the reason.",
+      "children": [
+        {
+          "key": "correctness",
+          "title": "Correctness 1",
+          "blocks": [
+            {
+              "type": "findings",
+              "findings": [
+                {
+                  "id": "correctness-2",
+                  "agent": "correctness",
+                  "source": "for i := 0; i <= len(batch); i++ {",
+                  "sourcefile": "internal/transfer/ledger.go",
+                  "line": 140,
+                  "comment": "The loop bound includes `len(batch)`, so the last iteration **reads past the end of the slice**.",
+                  "severity": "worry",
+                  "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR140",
+                  "location": "adjusted",
+                  "suggestion": "Use i < len(batch).",
+                  "verdict": "refuted",
+                  "reason": "the slice is indexed as batch[i-1], so the bound is correct",
+                  "cause": "incorrect",
+                  "why": "Loop bound reads past the end of the slice"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

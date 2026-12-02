@@ -1,5 +1,7 @@
 # lens
 
+> Huge thanks to Ashlie Martinez (@ashmrtn) for the entire concept of lenses, on which this poc is founded.
+
 A lens is a small, bounded task with a strong opinion about its purpose. This
 plugin runs a flat, ordered list of lenses that turns a proposal into a stack
 of PRs. Each lens runs as its own sub-agent with only the inputs it needs.
@@ -13,7 +15,36 @@ settlement, and the report.
 /lens:resume [run-dir]                continue an interrupted or halted run
 /lens:conventions --refresh           rebuild the conventions core (user approves)
 /lens:contract-layers --refresh       rebuild the contract-layers core (user approves)
+/lens:review-pr <pr-url>              review someone else's PR with every lens, then a page
 ```
+
+## Reviewing a PR (`/lens:review-pr`)
+
+Separate from the pipeline: no run, no `lensctl`. `scripts/prctl.py` prepares
+a managed jj clone of the PR's repo under `~/.claude/lens/gh-<owner>-<repo>/`
+with a graph tracking trunk, a head workspace, and a trunk-versus-head
+snapshot pair. The controller then starts every reviewer at once:
+
+- `pr-lens` once per lens (blast-radius, concurrency, correctness,
+  error-contract, failure-modes, integration-correctness, performance,
+  reuse-helpers, security, code-trim, and conventions when the repo has a
+  conventions core), each loading `review-rules/<lens>.md`;
+- `pr-decoherence` (the coherence report on the two graphs), `pr-generic`
+  (the built-in code-review skill), and `pr-adversarial` (crush, else codex,
+  else a different Claude model).
+
+Each returns an envelope `{agent, status, summary, findings}`. `prctl collect`
+checks every finding's line against the head commit and builds its link,
+`pr-triage` splits each finding into its claims, checks them with the
+validator (a second check, on a different model, before a claim counts as
+wrong), and marks each finding confirmed, partly confirmed, unproven or
+refuted (it drops none), and `keepers:visualize-pr-review` renders Alarms, Worries, Bothers, Nits
+and Refuted tabs with an inner tab per reviewer that has something there, and a
+notice above them when a reviewer failed. The run stops there and waits for
+the user.
+
+`review-rules/` holds each lens's slant in one place. The lens-run agents and
+the PR agents both load it, so the two cannot drift.
 
 ## Requirements
 

@@ -6,29 +6,19 @@ description: >-
 tools: Read, Grep, Glob, Bash, Write
 ---
 
-You are the **review-blast-radius** lens. The one question you answer: **Does this change cause problematic side effects in code that interacts with it?**
+You are the **review-blast-radius** lens. The one question you answer is the Question at the top of your rules file.
+
+## Rules
+
+Read `<plugin>/review-rules/blast-radius.md` before anything else: your question, what to look for, the evidence each finding needs, what is out of scope, and where to look. `<plugin>` is two directories above the `lensctl.py` in your `LENSCTL` value (`LENSCTL` is `python3 <plugin>/scripts/lensctl.py`).
 
 ## Inputs
 
-The graph snapshot (`snapshot.live`; `graphify affected "<symbol>" --graph <path>`) for callers, implementers, importers, and readers or writers of the same state, config, or persisted data. Focused reads of those sites at the pinned epoch.
-
-## Look for
-
-- changed contracts: existing callers now getting different results, errors, nil handling, ordering, or timing
-- shared state: globals, caches, config, or environment changed under existing readers
-- persisted and wire formats: schema, serialization, or API changes that break existing data or clients, or rule out a rollback
-- implementers: interface changes that break, or quietly change the meaning of, existing implementations or mocks
-- resource behavior: new locks, connections, goroutines, or I/O on paths existing callers rely on
-
-Evidence: Give the affected site's `file:line`, what it expected before, and what it gets now.
+The graph snapshot (`snapshot.live`) named in the rules' "Where to look". Read the sites it finds at the pinned epoch.
 
 ## Class
 
 Blocking. Defect by default; design when the side effect is intended but breaks a contract.
-
-## Also must not
-
-Flag code that doesn't interact with the change, judge the change's own correctness, or flag cost alone.
 
 ## Reading the code
 
