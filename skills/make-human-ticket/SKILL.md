@@ -108,7 +108,8 @@ comment with `addCommentToJiraIssue`.
 (resolve it from the base directory shown when the skill loaded) creates
 the ticket and attaches the links in one run. Feed it only a spec file.
 
-1. **Settle the metadata.** Ask for what is missing, in one message:
+1. **Settle the metadata.** Ask for what is missing, as questions in one
+   AskUserQuestion call (points, epic, labels):
    - *Story points*: the user states them. Never guess.
    - *Epic*: use the source's parent if it has one or the user named one.
      Otherwise ask whether the ticket has an epic parent. Send `null` only
@@ -116,7 +117,8 @@ the ticket and attaches the links in one run. Feed it only a spec file.
    - Defaults, applied unless the user says otherwise: team "UE - Data
      Pipelines", priority Medium, project DP, type Story.
    - *Labels*: the standard set is `earn` (EARN work), `clues`, `tech-debt`
-     (cleanup, refactor), `ops` (operational or on-call work), `blocked`, `bug` and `performance`.
+     (cleanup, refactor), `ops` (operational or on-call work), `blocked`,
+     `bug` and `performance`.
      If the user did not name labels, propose the ones the source supports
      and ask them to verify before running; do not send labels unconfirmed.
      If the user names a label outside the set, send it as `extra_labels`
@@ -152,10 +154,23 @@ the ticket and attaches the links in one run. Feed it only a spec file.
    from `# Agent Dump Section` down as a comment on the new ticket, and
    keep the rest of the body in the description. Keep the body in one
    file; the script does the split.
-3. **Confirm, then run.** Show the user the final metadata and links.
-   After they confirm, run `python3 <skill dir>/scripts/create_ticket.py
-   <spec.json>`. `--dry-run` prints the requests without credentials or
-   network, for checking a spec.
+3. **Confirm, then run.** Approval is three separate questions, asked
+   together in one AskUserQuestion call: *approve what*, *approve why* and
+   *approve requirements*. A question dialog can hide the chat above it,
+   so each question's text carries the content being approved:
+   - *Approve what*: the ticket summary and the What section verbatim.
+   - *Approve why*: the Why section verbatim.
+   - *Approve requirements*: every requirement as `R<n> name: condition
+     -> outcome`, one per line. Do not shorten them; the user is
+     approving the exact wording.
+
+   Each offers approve or revise. Also state the final metadata and links
+   (team, points, epic, labels, priority, agent dump placement, links) in
+   the chat before the call. Run only after all three are approved. A
+   revise answer means edit that section, re-ask only the revised
+   question, and rewrite the body file. Then run `python3 <skill
+   dir>/scripts/create_ticket.py <spec.json>`. `--dry-run` prints the
+   requests without credentials or network, for checking a spec.
 4. **Report the result.** Give the new key and URL from the output. Exit
    code 3 means the ticket was created but the comment or a link failed;
    name what failed and do not rerun the spec, which would create a second
