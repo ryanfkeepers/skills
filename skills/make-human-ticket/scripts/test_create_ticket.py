@@ -140,9 +140,9 @@ class SpecValidation(unittest.TestCase):
         spec = ct.normalize_spec(valid_spec(labels=["ops", "earn", "ops"]))
         self.assertEqual(spec["labels"], ["ops", "earn"])
 
-    def test_standard_set_includes_clues_and_blocked(self):
-        spec = ct.normalize_spec(valid_spec(labels=["clues", "blocked"]))
-        self.assertEqual(spec["labels"], ["clues", "blocked"])
+    def test_standard_set_includes_clues_blocked_bug_performance(self):
+        spec = ct.normalize_spec(valid_spec(labels=["clues", "blocked", "bug", "performance"]))
+        self.assertEqual(spec["labels"], ["clues", "blocked", "bug", "performance"])
 
     def test_extra_labels_are_one_off(self):
         spec = ct.normalize_spec(valid_spec(labels=["earn"], extra_labels=["backend", "earn"]))

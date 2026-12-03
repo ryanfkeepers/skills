@@ -19,7 +19,8 @@ Spec keys (any other key is rejected):
                               the "# Agent Dump Section" heading down as a
                               comment on the new ticket
   priority          optional  default Medium
-  labels            optional  subset of earn, clues, tech-debt, ops, blocked
+  labels            optional  subset of earn, clues, tech-debt, ops, blocked,
+                              bug, performance
   extra_labels      optional  labels outside that set, one-off; use only
                               labels the user named in the request
   team              optional  default "UE - Data Pipelines"
@@ -57,7 +58,7 @@ TEAM_FIELD = "customfield_10001"
 POINTS_FIELD = "customfield_10016"
 DEFAULT_TEAM = "UE - Data Pipelines"
 TEAMS = {DEFAULT_TEAM: "d4ad0f64-79d2-4c1b-bce8-d8f9e215ef8a"}
-ALLOWED_LABELS = ("earn", "clues", "tech-debt", "ops", "blocked")
+ALLOWED_LABELS = ("earn", "clues", "tech-debt", "ops", "blocked", "bug", "performance")
 PRIORITIES = ("Urgent", "Highest", "High", "Medium", "Low", "Lowest")
 SPEC_KEYS = {
     "summary", "description", "description_file", "points", "epic",

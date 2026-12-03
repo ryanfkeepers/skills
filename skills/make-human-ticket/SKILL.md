@@ -116,7 +116,7 @@ the ticket and attaches the links in one run. Feed it only a spec file.
    - Defaults, applied unless the user says otherwise: team "UE - Data
      Pipelines", priority Medium, project DP, type Story.
    - *Labels*: the standard set is `earn` (EARN work), `clues`, `tech-debt`
-     (cleanup, refactor), `ops` (operational or on-call work) and `blocked`.
+     (cleanup, refactor), `ops` (operational or on-call work), `blocked`, `bug` and `performance`.
      If the user did not name labels, propose the ones the source supports
      and ask them to verify before running; do not send labels unconfirmed.
      If the user names a label outside the set, send it as `extra_labels`
