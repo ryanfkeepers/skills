@@ -19,7 +19,9 @@ Spec keys (any other key is rejected):
                               the "# Agent Dump Section" heading down as a
                               comment on the new ticket
   priority          optional  default Medium
-  labels            optional  subset of earn, ops, tech-debt
+  labels            optional  subset of earn, clues, tech-debt, ops, blocked
+  extra_labels      optional  labels outside that set, one-off; use only
+                              labels the user named in the request
   team              optional  default "UE - Data Pipelines"
   project           optional  default DP
   type              optional  default Story
@@ -55,11 +57,11 @@ TEAM_FIELD = "customfield_10001"
 POINTS_FIELD = "customfield_10016"
 DEFAULT_TEAM = "UE - Data Pipelines"
 TEAMS = {DEFAULT_TEAM: "d4ad0f64-79d2-4c1b-bce8-d8f9e215ef8a"}
-ALLOWED_LABELS = ("earn", "ops", "tech-debt")
+ALLOWED_LABELS = ("earn", "clues", "tech-debt", "ops", "blocked")
 PRIORITIES = ("Urgent", "Highest", "High", "Medium", "Low", "Lowest")
 SPEC_KEYS = {
     "summary", "description", "description_file", "points", "epic",
-    "agent_dump", "priority", "labels", "team", "project", "type", "links",
+    "agent_dump", "priority", "labels", "extra_labels", "team", "project", "type", "links",
 }
 AGENT_DUMP_MODES = ("description", "comment")
 AGENT_DUMP_HEADING = re.compile(r"^# Agent Dump Section[ \t]*$", re.M)
@@ -394,17 +396,27 @@ def _priority(spec: dict, problems: list[str]) -> str | None:
     return None
 
 
-def _labels(spec: dict, problems: list[str]) -> list[str]:
-    value = spec.get("labels", [])
+def _label_list(spec: dict, key: str, problems: list[str]) -> list[str]:
+    value = spec.get(key, [])
     if not isinstance(value, list):
-        problems.append("labels must be a list")
+        problems.append(f"{key} must be a list")
         return []
-    bad = [v for v in value if v not in ALLOWED_LABELS]
+    if not all(isinstance(v, str) and v.strip() and " " not in v.strip() for v in value):
+        problems.append(f"{key} must be non-empty strings without spaces")
+        return []
+    return [v.strip() for v in value]
+
+
+def _labels(spec: dict, problems: list[str]) -> list[str]:
+    labels = _label_list(spec, "labels", problems)
+    bad = [v for v in labels if v not in ALLOWED_LABELS]
     if bad:
         problems.append(
-            f"labels {bad} are not allowed; use {', '.join(ALLOWED_LABELS)}"
+            f"labels {bad} are not in the standard set ({', '.join(ALLOWED_LABELS)}); "
+            "if the user named them, send them as extra_labels"
         )
-    return list(dict.fromkeys(v for v in value if v in ALLOWED_LABELS))
+    extra = _label_list(spec, "extra_labels", problems)
+    return list(dict.fromkeys([v for v in labels if v in ALLOWED_LABELS] + extra))
 
 
 def _team(spec: dict, problems: list[str]) -> str | None:

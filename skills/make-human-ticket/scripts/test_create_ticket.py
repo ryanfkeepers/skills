@@ -136,9 +136,20 @@ class SpecValidation(unittest.TestCase):
         self.assertEqual(ct.normalize_spec(valid_spec(epic="DP-3013"))["epic"], "DP-3013")
 
     def test_labels_limited_to_allowed_set(self):
-        self.assertIn("not allowed", self.problems(valid_spec(labels=["earn", "backend"])))
+        self.assertIn("not in the standard set", self.problems(valid_spec(labels=["earn", "backend"])))
         spec = ct.normalize_spec(valid_spec(labels=["ops", "earn", "ops"]))
         self.assertEqual(spec["labels"], ["ops", "earn"])
+
+    def test_standard_set_includes_clues_and_blocked(self):
+        spec = ct.normalize_spec(valid_spec(labels=["clues", "blocked"]))
+        self.assertEqual(spec["labels"], ["clues", "blocked"])
+
+    def test_extra_labels_are_one_off(self):
+        spec = ct.normalize_spec(valid_spec(labels=["earn"], extra_labels=["backend", "earn"]))
+        self.assertEqual(spec["labels"], ["earn", "backend"])
+        self.assertIn("extra_labels", self.problems(valid_spec(labels=["backend"])))
+        self.assertIn("without spaces", self.problems(valid_spec(extra_labels=["two words"])))
+        self.assertIn("extra_labels must be a list", self.problems(valid_spec(extra_labels="x")))
 
     def test_priority_case_insensitive(self):
         self.assertEqual(ct.normalize_spec(valid_spec(priority="high"))["priority"], "High")

@@ -93,7 +93,8 @@ told to create the ticket and supplies the metadata (story points, epic,
 and optionally labels and links). Apply the defaults for everything else,
 skip "Confirm, then run" (step 3 below), and run the script directly.
 Still never guess story points or an epic: if the caller didn't supply
-them, stop and say what's missing.
+them, stop and say what's missing. There is no user to verify labels in
+this mode, so send only the labels the caller supplied.
 
 **Update an existing ticket:** `editJiraIssue` with the new description
 and `contentFormat: markdown`. Leave summary, labels, status, links and
@@ -114,9 +115,14 @@ the ticket and attaches the links in one run. Feed it only a spec file.
      after the user says there is none.
    - Defaults, applied unless the user says otherwise: team "UE - Data
      Pipelines", priority Medium, project DP, type Story.
-   - *Labels*: choose from `earn` (EARN work), `ops` (operational or
-     on-call work), `tech-debt` (cleanup, refactor). Use only those the
-     source supports. The script rejects any other label.
+   - *Labels*: the standard set is `earn` (EARN work), `clues`, `tech-debt`
+     (cleanup, refactor), `ops` (operational or on-call work) and `blocked`.
+     If the user did not name labels, propose the ones the source supports
+     and ask them to verify before running; do not send labels unconfirmed.
+     If the user names a label outside the set, send it as `extra_labels`
+     for this ticket only. Never put it in `labels`, which the script
+     restricts to the standard set, and never invent an extra label the
+     user did not name.
    - *Agent dump placement*: the whole body goes in the description unless
      the user asks for the Agent Dump Section in a comment. Tools that read
      only the description, such as the automated reviewer, do not see a
@@ -131,6 +137,7 @@ the ticket and attaches the links in one run. Feed it only a spec file.
      "points": 3,
      "epic": "DP-3013",
      "labels": ["earn"],
+     "extra_labels": [],
      "links": [
        {"type": "blocked-by", "key": "DP-2321"},
        {"type": "relates", "key": "DP-2930"}
