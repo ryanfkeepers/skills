@@ -1,13 +1,21 @@
 # Human ticket template
 
-The ticket body has two halves split by a horizontal rule. Above the rule
-is what a human skims in ten seconds: the goal, the reason, and the
-testable behaviors. Below it is the detail an implementing agent needs.
-Fill every placeholder. Delete nothing structural.
+The ticket body is the top half: the goal, the reason, and the testable
+behaviors, which a human skims in ten seconds. That is the whole default
+ticket: What, Why and Requirements, with no rule and no Agent Dump Section.
+
+The lower half, the Agent Dump Section, carries the detail an implementing
+agent needs. Add it only when the user specifically asks for it. When it
+is requested, separate it from the top half with a horizontal rule, fill
+every placeholder and delete nothing structural.
 
 The create script can post the lower half as a comment on the new ticket
 (`agent_dump: "comment"`). It finds the split by the exact line
 `# Agent Dump Section`, so keep that heading as written.
+
+The skeleton and worked example below show the full pattern including the
+Agent Dump Section. Without a request for it, stop after the Requirements
+table.
 
 ## Template
 
@@ -76,7 +84,7 @@ made, in two sentences or fewer.>
 - Process steps ("confirm the current behavior first") are not
   requirements; they go in Scope as Precondition rows.
 
-### Background
+### Background (Agent Dump Section only)
 
 - Prose paragraphs, not a list. Present tense for current state.
 - Give an implementing agent enough to start: what the code does today,
@@ -88,7 +96,7 @@ made, in two sentences or fewer.>
 - Leave out transient status such as who is working on it, whether a PR
   is open, or whether tests are running. It is stale on arrival.
 
-### Scope
+### Scope (Agent Dump Section only)
 
 - One table: `Area | In scope | Detail`. One item per row.
 - Typical areas: Endpoints, Authorization, Denial semantics, Constraint,
@@ -98,7 +106,7 @@ made, in two sentences or fewer.>
 - Constraints, dependencies, behavior that must stay the same,
   preconditions and test expectations all live here.
 
-### Non-Goals
+### Non-Goals (Agent Dump Section only)
 
 - Bullets. Only exclusions the source states or directly implies.
 - Anything inferred rather than stated is reported to the user in the

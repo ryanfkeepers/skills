@@ -1,15 +1,17 @@
 ---
 name: make-human-ticket
-description: Draft or rewrite a Jira ticket description in the user's human-first pattern -- a plain-words What and Why, a functional Requirements table (id, name, condition, outcome), then an "Agent Dump Section" with prose Background, tabular Scope and bulleted Non-Goals -- and create the ticket with team, story points, epic, labels and issue links through a bundled script. Use when the user invokes /make-human-ticket, asks to write, rewrite, restructure or tighten a ticket or story description, asks to create a ticket in the DP project, wants a ticket "in my format" or "in the human pattern", or hands over a ticket key or URL to rework, even if they never name the pattern. Drafts only; creates or edits a Jira issue solely when the user says to.
+description: Draft or rewrite a Jira ticket description in the user's human-first pattern -- a plain-words What and Why, a functional Requirements table (id, name, condition, outcome), and, only when the user asks for it, an "Agent Dump Section" with prose Background, tabular Scope and bulleted Non-Goals -- and create the ticket with team, story points, epic, labels and issue links through a bundled script. Use when the user invokes /make-human-ticket, asks to write, rewrite, restructure or tighten a ticket or story description, asks to create a ticket in the DP project, wants a ticket "in my format" or "in the human pattern", or hands over a ticket key or URL to rework, even if they never name the pattern. Drafts only; creates or edits a Jira issue solely when the user says to.
 ---
 
 # make-human-ticket
 
-Produce a ticket description whose top half a human skims in ten seconds
-(what, why, testable requirements) and whose bottom half carries the
-detail an implementing agent needs. The pattern, section rules and a
-worked example are in [TEMPLATE.md](TEMPLATE.md). Read it before drafting;
-the rules there are the standard, so do not work from memory.
+Produce a ticket description a human skims in ten seconds: what, why,
+testable requirements. The Agent Dump Section (the detail an implementing
+agent needs) is never added on the skill's own judgment. Include it only
+when the user specifically asks for it, in the request or in a later
+revision. The pattern, section rules and a worked example are in
+[TEMPLATE.md](TEMPLATE.md). Read it before drafting; the rules there are
+the standard, so do not work from memory.
 
 Default output is a draft shown to the user. Nothing is written to Jira
 unless the user explicitly asks (Step 5).
@@ -48,7 +50,12 @@ trustworthy: a reader cannot tell an invented detail from a sourced one.
 
 ## Step 3 -- Draft from the template
 
-Follow TEMPLATE.md section by section. The rules most often broken:
+Follow TEMPLATE.md section by section. Draft What, Why and Requirements
+only. Add the Agent Dump Section solely when the user asked for it; when
+they did not, source material that would have gone in it (background,
+constraints, preconditions, exclusions) stays out of the ticket and is
+listed in Step 4 so the user can ask for the dump. The rules most often
+broken:
 
 - What and Why are two sentences or fewer, in plain words. They are the
   part a human reads, so identifiers and permission strings belong lower
@@ -56,10 +63,10 @@ Follow TEMPLATE.md section by section. The rules most often broken:
 - Requirements are functional only. Performance, test coverage and reuse
   rules go in Scope as Constraint or Verification rows, because a
   requirement must be observable by running the system.
-- Background is prose. Leave out status that goes stale (who is working
+- If the dump is requested: Background is prose. Leave out status that goes stale (who is working
   on it, whether a PR is open) and link long rationale instead of copying
   it.
-- Scope is a table. Every requirement id appears in it, and every
+- If the dump is requested: Scope is a table. Every requirement id appears in it, and every
   behavior row cites its ids.
 - Linked tickets stay out of the description. They are Jira links,
   attached in Step 5, so the relationship is queryable and cannot drift.
@@ -70,12 +77,14 @@ Show the whole draft in one fenced `markdown` block so it copies cleanly.
 Follow it with:
 
 - **Metadata** as it will be sent: summary, team, story points, priority,
-  labels, epic, where the Agent Dump Section goes (description or
-  comment), and each link as "blocks DP-1", "blocked by DP-2" or
+  labels, epic, whether the Agent Dump Section is included (only when
+  requested) and where it goes (description or comment), and each link as "blocks DP-1", "blocked by DP-2" or
   "relates to DP-3". Mark anything still unknown (story points, epic).
 - **Judgment calls and gaps**, a short list:
   - what the draft infers rather than takes from the source (Non-Goals
-    especially)
+    especially, when the dump is requested)
+  - source detail left out because the dump was not requested, and an
+    offer to add it
   - what the source leaves unstated and how the draft words it
   - signs the source is stale or contradictory (a comment that revises
     the description, a canceled linked issue)
@@ -125,10 +134,11 @@ the ticket and attaches the links in one run. Feed it only a spec file.
      for this ticket only. Never put it in `labels`, which the script
      restricts to the standard set, and never invent an extra label the
      user did not name.
-   - *Agent dump placement*: the whole body goes in the description unless
-     the user asks for the Agent Dump Section in a comment. Tools that read
-     only the description, such as the automated reviewer, do not see a
-     comment, so state that when the user chooses it.
+   - *Agent dump*: the body has no Agent Dump Section unless the user
+     asked for it. When it is requested, the whole body goes in the
+     description unless the user asks for the dump in a comment. Tools
+     that read only the description, such as the automated reviewer, do
+     not see a comment, so state that when the user chooses it.
 2. **Write two files** to a scratch directory: the description as
    markdown, and the spec as JSON.
 
@@ -165,7 +175,7 @@ the ticket and attaches the links in one run. Feed it only a spec file.
      approving the exact wording.
 
    Each offers approve or revise. Also state the final metadata and links
-   (team, points, epic, labels, priority, agent dump placement, links) in
+   (team, points, epic, labels, priority, agent dump inclusion and placement, links) in
    the chat before the call. Run only after all three are approved. A
    revise answer means edit that section, re-ask only the revised
    question, and rewrite the body file. Then run `python3 <skill
