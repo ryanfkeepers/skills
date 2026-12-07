@@ -123,17 +123,23 @@ Invoke `keepers:fix-comments`.
    `nohup vibediff -port <port> > <log> 2>&1 &`. It opens the browser
    itself. Record that this run started it.
 3. Ask with `AskUserQuestion` (⚠️): "vibediff is open at
-   http://localhost:<port>. Review the change." Options: "Done, go ahead",
+   http://localhost:<port>. Review the change." Options: "Go ahead",
    and "Changes needed" (the user types the requests via Other).
-4. Wait. On "Done, go ahead" with no notes, continue. On change requests,
-   apply them as given (the user has approved them by asking), then
-   continue. Don't add changes the user didn't ask for.
+4. Stay on this step until the user says "go ahead" (the "Go ahead"
+   option, or those words typed). Any other reply (code review notes,
+   change requests, questions, comments, or anything else) is not a
+   go-ahead:
+   - Change requests and review notes: apply them as given (the user has
+     approved them by asking). Don't add changes the user didn't ask for.
+   - Questions and comments: answer them.
+   Then re-ask the Step 3 question. Repeat until "go ahead". Never
+   continue to Step 9 on any other signal.
 5. Stop vibediff only if this run started it, and only after the user's
    go-ahead.
 
 ### 9. Re-review
 
-Run only if Step 8 led to edits; otherwise skip. Repeat Step 4 once. Do
+Run only if Step 8 led to edits (across all of its rounds); otherwise skip. Repeat Step 4 once. Do
 not loop back to vibediff: report any Step 9 fixes in Step 13 so the user
 knows the code moved after their review.
 
