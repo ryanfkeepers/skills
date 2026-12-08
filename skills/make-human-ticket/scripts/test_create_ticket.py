@@ -35,6 +35,7 @@ def valid_spec(**overrides):
         "description": "# What\n\nBody.",
         "points": 3,
         "epic": None,
+        "assignee": None,
     }
     spec.update(overrides)
     return spec
@@ -118,6 +119,13 @@ class SpecValidation(unittest.TestCase):
         self.assertEqual(spec["project"], "DP")
         self.assertEqual(spec["labels"], [])
         self.assertIsNone(spec["epic"])
+
+    def test_assignee_required_me_or_null(self):
+        missing = valid_spec()
+        del missing["assignee"]
+        self.assertIn("assignee is required", self.problems(missing))
+        self.assertIn("must be 'me' or null", self.problems(valid_spec(assignee="bob")))
+        self.assertEqual(ct.normalize_spec(valid_spec(assignee="me"))["assignee"], "me")
 
     def test_points_required_and_numeric(self):
         missing = valid_spec()
@@ -256,6 +264,16 @@ class Payloads(unittest.TestCase):
         self.assertEqual(fields[ct.TEAM_FIELD], "d4ad0f64-79d2-4c1b-bce8-d8f9e215ef8a")
         self.assertEqual(fields["description"]["type"], "doc")
 
+    def test_assignee_me_uses_account_id_and_null_stays_unassigned(self):
+        me = ct.normalize_spec(valid_spec(assignee="me"))
+        self.assertEqual(
+            ct.build_create_payload(me, "abc123")["fields"]["assignee"], {"accountId": "abc123"}
+        )
+        nobody = ct.normalize_spec(valid_spec(assignee=None))
+        self.assertEqual(
+            ct.build_create_payload(nobody, "abc123")["fields"]["assignee"], {"accountId": None}
+        )
+
     def test_no_epic_means_no_parent(self):
         fields = ct.build_create_payload(ct.normalize_spec(valid_spec()))["fields"]
         self.assertNotIn("parent", fields)
@@ -270,11 +288,15 @@ class Posting(unittest.TestCase):
             links=[{"type": "relates", "key": "DP-1"}], **overrides,
         ))
 
-    def fake_jira(self, calls, fail_comment=False):
-        def call(server, auth, path, body):
+    def fake_jira(self, calls, fail_comment=False, bodies=None):
+        bodies = {} if bodies is None else bodies
+        def call(server, auth, path, body=None):
             calls.append(path)
+            bodies[path] = body
             if fail_comment and path.endswith("/comment"):
                 raise ct.JiraError(400, "bad comment")
+            if path == "/rest/api/3/myself":
+                return {"accountId": "abc123"}
             return {"key": "DP-9"} if path == "/rest/api/3/issue" else {}
         return call
 
@@ -288,6 +310,16 @@ class Posting(unittest.TestCase):
             "/rest/api/3/issueLink",
         ])
         self.assertEqual(result["comment"], {"ok": True})
+
+    def test_assignee_me_looks_up_the_account_before_create(self):
+        calls, bodies = [], {}
+        spec = ct.normalize_spec(valid_spec(assignee="me"))
+        with mock.patch.object(ct, "jira_call", self.fake_jira(calls, bodies=bodies)):
+            ct.create_ticket(spec, "https://j", "auth")
+        self.assertEqual(calls, ["/rest/api/3/myself", "/rest/api/3/issue"])
+        self.assertEqual(
+            bodies["/rest/api/3/issue"]["fields"]["assignee"], {"accountId": "abc123"}
+        )
 
     def test_no_comment_call_in_description_mode(self):
         calls = []

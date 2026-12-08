@@ -77,7 +77,8 @@ Show the whole draft in one fenced `markdown` block so it copies cleanly.
 Follow it with:
 
 - **Metadata** as it will be sent: summary, team, story points, priority,
-  labels, epic, whether the Agent Dump Section is included (only when
+  labels, epic, assignee (me or unassigned; unresolved until the user
+  answers), whether the Agent Dump Section is included (only when
   requested) and where it goes (description or comment), and each link as "blocks DP-1", "blocked by DP-2" or
   "relates to DP-3". Mark anything still unknown (story points, epic).
 - **Judgment calls and gaps**, a short list:
@@ -101,8 +102,8 @@ Skip this step unless the user explicitly says to create or update.
 told to create the ticket and supplies the metadata (story points, epic,
 and optionally labels and links). Apply the defaults for everything else,
 skip "Confirm, then run" (step 3 below), and run the script directly.
-Still never guess story points or an epic: if the caller didn't supply
-them, stop and say what's missing. There is no user to verify labels in
+Still never guess story points, an epic or the assignee (`me` or
+`null`): if the caller didn't supply them, stop and say what's missing. There is no user to verify labels in
 this mode, so send only the labels the caller supplied.
 
 **Update an existing ticket:** `editJiraIssue` with the new description
@@ -118,11 +119,15 @@ comment with `addCommentToJiraIssue`.
 the ticket and attaches the links in one run. Feed it only a spec file.
 
 1. **Settle the metadata.** Ask for what is missing, as questions in one
-   AskUserQuestion call (points, epic, labels):
+   AskUserQuestion call (points, epic, assignee, labels):
    - *Story points*: the user states them. Never guess.
    - *Epic*: use the source's parent if it has one or the user named one.
      Otherwise ask whether the ticket has an epic parent. Send `null` only
      after the user says there is none.
+   - *Assignee*: always ask, on every ticket, whether it is assigned to
+     the user or left unassigned. Never assume either, and do not carry
+     an earlier answer over to a new ticket. The spec takes `"me"` or
+     `null`; the script resolves `"me"` to the credentialed Jira user.
    - Defaults, applied unless the user says otherwise: team "UE - Data
      Pipelines", priority Medium, project DP, type Story.
    - *Labels*: the standard set is `earn` (EARN work), `clues`, `tech-debt`
@@ -148,6 +153,7 @@ the ticket and attaches the links in one run. Feed it only a spec file.
      "description_file": "/path/to/body.md",
      "points": 3,
      "epic": "DP-3013",
+     "assignee": "me",
      "labels": ["earn"],
      "extra_labels": [],
      "links": [
@@ -175,7 +181,7 @@ the ticket and attaches the links in one run. Feed it only a spec file.
      approving the exact wording.
 
    Each offers approve or revise. Also state the final metadata and links
-   (team, points, epic, labels, priority, agent dump inclusion and placement, links) in
+   (team, points, epic, assignee, labels, priority, agent dump inclusion and placement, links) in
    the chat before the call. Run only after all three are approved. A
    revise answer means edit that section, re-ask only the revised
    question, and rewrite the body file. Then run `python3 <skill

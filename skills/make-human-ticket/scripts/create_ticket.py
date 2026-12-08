@@ -18,6 +18,9 @@ Spec keys (any other key is rejected):
                               the description; "comment" posts everything from
                               the "# Agent Dump Section" heading down as a
                               comment on the new ticket
+  assignee          required  "me" assigns the new ticket to the credentialed
+                              user; null leaves it unassigned, once the user
+                              has said so
   priority          optional  default Medium
   labels            optional  subset of earn, clues, tech-debt, ops, blocked,
                               bug, performance
@@ -62,7 +65,7 @@ ALLOWED_LABELS = ("earn", "clues", "tech-debt", "ops", "blocked", "bug", "perfor
 PRIORITIES = ("Urgent", "Highest", "High", "Medium", "Low", "Lowest")
 SPEC_KEYS = {
     "summary", "description", "description_file", "points", "epic",
-    "agent_dump", "priority", "labels", "extra_labels", "team", "project", "type", "links",
+    "agent_dump", "assignee", "priority", "labels", "extra_labels", "team", "project", "type", "links",
 }
 AGENT_DUMP_MODES = ("description", "comment")
 AGENT_DUMP_HEADING = re.compile(r"^# Agent Dump Section[ \t]*$", re.M)
@@ -388,6 +391,19 @@ def _epic(spec: dict, problems: list[str]) -> str | None:
     return value
 
 
+def _assignee(spec: dict, problems: list[str]) -> str | None:
+    if "assignee" not in spec:
+        problems.append(
+            "assignee is required: 'me' to assign the user, or null once the "
+            "user has said to leave it unassigned"
+        )
+        return None
+    value = spec["assignee"]
+    if value is not None and value != "me":
+        problems.append(f"assignee {value!r} must be 'me' or null")
+    return value
+
+
 def _priority(spec: dict, problems: list[str]) -> str | None:
     value = spec.get("priority", "Medium")
     for name in PRIORITIES:
@@ -468,6 +484,7 @@ def normalize_spec(spec: Any) -> dict[str, Any]:
         "comment": comment,
         "points": _points(spec, problems),
         "epic": _epic(spec, problems),
+        "assignee": _assignee(spec, problems),
         "priority": _priority(spec, problems),
         "labels": _labels(spec, problems),
         "team": team,
@@ -499,7 +516,8 @@ def load_spec(source: str) -> Any:
 # ----------------------------------------------------------------- payloads
 
 
-def build_create_payload(spec: dict) -> dict:
+def build_create_payload(spec: dict, account_id: str | None = None) -> dict:
+    """account_id is the credentialed user's id, used when assignee is "me"."""
     fields: dict[str, Any] = {
         "project": {"key": spec["project"]},
         "issuetype": {"name": spec["type"]},
@@ -509,6 +527,7 @@ def build_create_payload(spec: dict) -> dict:
         "labels": spec["labels"],
         TEAM_FIELD: spec["team_id"],
         POINTS_FIELD: spec["points"],
+        "assignee": {"accountId": account_id if spec["assignee"] == "me" else None},
     }
     if spec["epic"]:
         fields["parent"] = {"key": spec["epic"]}
@@ -574,11 +593,12 @@ def load_credentials() -> tuple[str, str]:
     return (server or DEFAULT_SERVER).rstrip("/"), f"Basic {pair}"
 
 
-def jira_call(server: str, auth: str, path: str, body: dict) -> dict:
+def jira_call(server: str, auth: str, path: str, body: dict | None = None) -> dict:
+    """POST body to path; with no body, GET it."""
     request = urllib.request.Request(
         server + path,
-        data=json.dumps(body).encode(),
-        method="POST",
+        data=None if body is None else json.dumps(body).encode(),
+        method="GET" if body is None else "POST",
         headers={
             "Authorization": auth,
             "Content-Type": "application/json",
@@ -608,7 +628,10 @@ def add_comment(key: str, markdown: str, server: str, auth: str) -> dict:
 
 
 def create_ticket(spec: dict, server: str, auth: str) -> dict:
-    created = jira_call(server, auth, "/rest/api/3/issue", build_create_payload(spec))
+    account_id = None
+    if spec["assignee"] == "me":
+        account_id = jira_call(server, auth, "/rest/api/3/myself")["accountId"]
+    created = jira_call(server, auth, "/rest/api/3/issue", build_create_payload(spec, account_id))
     key = created["key"]
     comment = add_comment(key, spec["comment"], server, auth) if spec["comment"] else None
     results = []
@@ -630,7 +653,7 @@ def run_create(args: argparse.Namespace) -> int:
     spec = normalize_spec(load_spec(args.spec))
     if args.dry_run:
         plan = {
-            "create": build_create_payload(spec),
+            "create": build_create_payload(spec, "ME-ACCOUNT-ID"),
             "comment": build_comment_payload(spec["comment"]) if spec["comment"] else None,
             "links": [build_link_payload("NEW-0", link) for link in spec["links"]],
         }
