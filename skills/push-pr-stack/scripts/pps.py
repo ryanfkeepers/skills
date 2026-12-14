@@ -31,6 +31,12 @@ class CmdError(Exception):
     pass
 
 
+class BadPrefix(CmdError):
+    def __init__(self, bookmark, suggested):
+        super().__init__(f"bookmark must start with {BOOKMARK_PREFIX}: {bookmark}")
+        self.bookmark, self.suggested = bookmark, suggested
+
+
 def run(argv):
     """Run argv (no shell); return (code, stdout, stderr) decoded leniently."""
     proc = subprocess.run(argv, capture_output=True)
@@ -58,12 +64,34 @@ def jj(runner, *args):
 # ---- plan ----------------------------------------------------------------
 
 
-def slugify(text):
+def strip_ticket(slug, ticket):
+    """Drop the ticket wherever it appears as whole hyphen-delimited words."""
+    ticket_slug = re.sub(r"[^a-z0-9]+", "-", ticket.lower()).strip("-")
+    if not ticket_slug:
+        return slug
+    pattern = rf"(^|-){re.escape(ticket_slug)}(?=-|$)"
+    return re.sub(r"-+", "-", re.sub(pattern, r"\1", slug)).strip("-")
+
+
+def slugify(text, ticket=None):
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    if ticket:
+        slug = strip_ticket(slug, ticket)
     if len(slug) <= SLUG_MAX:
         return slug
     cut = slug[:SLUG_MAX]
     return cut.rsplit("-", 1)[0] if "-" in cut else cut
+
+
+def kprs_name(bookmark):
+    """Swap the first path segment for the kprs prefix; a bare name just gains it."""
+    _, sep, rest = bookmark.partition("/")
+    return BOOKMARK_PREFIX + (rest if sep else bookmark)
+
+
+def new_bookmark_name(ticket, title, change):
+    slug = slugify(title, ticket) or change
+    return f"{BOOKMARK_PREFIX}{ticket.lower()}/{slug}" if ticket else f"{BOOKMARK_PREFIX}{slug}"
 
 
 def needs_description(description):
@@ -135,6 +163,8 @@ def plan_one(runner, root, out_dir, index, rev, ticket, taken, base):
     entry = {"change_id": change, "base": base, "needs_description": needs_description(description),
              "bookmark": bookmarks[0] if bookmarks else None,
              "bookmark_exists": bool(bookmarks), "plan_docs": plan_docs(runner, root, change)}
+    if bookmarks and not bookmarks[0].startswith(BOOKMARK_PREFIX):
+        entry["rename_to"] = unique_name(kprs_name(bookmarks[0]), taken)
     if len(bookmarks) > 1:
         entry["other_bookmarks"] = bookmarks[1:]
     if entry["needs_description"]:
@@ -142,7 +172,7 @@ def plan_one(runner, root, out_dir, index, rev, ticket, taken, base):
 
     title, _, body = description.strip().partition("\n")
     if not bookmarks:
-        entry["bookmark"] = unique_name(f"{BOOKMARK_PREFIX}{ticket.lower()}/{slugify(title)}", taken)
+        entry["bookmark"] = unique_name(new_bookmark_name(ticket, title, change), taken)
     stem = os.path.join(out_dir, f"{index:02d}-{change}")
     entry.update(title=title.strip(),
                  title_file=write_text(stem + ".title", title.strip()),
@@ -164,7 +194,7 @@ def cmd_plan(runner, earliest, latest, ticket, out_dir):
     for i, rev in enumerate(read_revisions(runner, earliest, latest)):
         entry = plan_one(runner, root, out_dir, i + 1, rev, ticket, taken, base)
         revisions.append(entry)
-        base = entry["bookmark"] or base
+        base = entry.get("rename_to") or entry["bookmark"] or base
     out = {"trunk": trunk, "revisions": revisions}
     if len(below) > 1:
         out["base_ambiguous"] = below
@@ -185,6 +215,8 @@ def gh_args(repo):
 def cmd_pr(runner, bookmark, base, title_file, body_file, repo=None, draft=False, reviewers=()):
     safe_ref(bookmark, "bookmark")
     safe_ref(base, "base")
+    if not bookmark.startswith(BOOKMARK_PREFIX):
+        raise BadPrefix(bookmark, kprs_name(bookmark))
     code, out, err = runner(["jj", "--no-pager", "git", "push", "--bookmark", bookmark])
     if code != 0:
         raise CmdError(f"jj git push: {(err or out).strip()}")
@@ -242,7 +274,7 @@ def build_parser():
     s = sub.add_parser("plan")
     s.add_argument("earliest")
     s.add_argument("latest")
-    s.add_argument("--ticket", required=True)
+    s.add_argument("--ticket", help="omit when there is no ticket")
     s.add_argument("--out", required=True, help="directory for title/body files")
 
     s = sub.add_parser("pr")
@@ -269,6 +301,10 @@ def main(argv=None, runner=run):
                          a.repo, a.draft, a.reviewer)
         else:
             out = cmd_link(runner, a.urls)
+    except BadPrefix as err:
+        print(json.dumps({"status": "bad_prefix", "bookmark": err.bookmark,
+                          "suggested": err.suggested}))
+        return 1
     except (CmdError, ValueError, OSError, json.JSONDecodeError) as err:
         print(json.dumps({"status": "error", "message": str(err)}))
         return 1

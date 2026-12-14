@@ -26,7 +26,8 @@ before Step 2.
 - **revisions** (optional): the earliest and latest change ids of the
   stack.
 - **base** (optional): the branch the stack builds on.
-- **ticket** (optional): the ticket ID used in bookmark names.
+- **ticket** (optional): the ticket ID used in bookmark names. May be
+  "none" when the user says there is no ticket.
 
 ## Step 1 — Select revisions
 
@@ -56,11 +57,13 @@ calls it replaces.
    established this session, ask once:
    "What ticket ID should be used for this stack's branch names? (e.g.
    `DP-1234`)." Reuse same ticket ID for every revision in the stack —
-   don't ask again per revision.
-2. Run `$S plan <earliest> <latest> --ticket <ticket> --out <scratch dir>`.
+   don't ask again per revision. If the user says "no ticket", omit
+   `--ticket` below; never pass a placeholder like `noticket`.
+2. Run `$S plan <earliest> <latest> [--ticket <ticket>] --out <scratch dir>`.
    Trunk revisions are excluded. Each entry in `revisions` (oldest first)
    carries `change_id`, `bookmark`, `bookmark_exists`, `base`, `title`,
-   `title_file`, `body_file`, `needs_description`, and `plan_docs`.
+   `title_file`, `body_file`, `needs_description`, `plan_docs`, and, for an
+   existing bookmark that doesn't start with `kprs/`, `rename_to`.
 3. **Description.** For any revision with `needs_description: true`,
    invoke `keepers:jjdesc` to generate one — don't ask user to write it
    — then rerun `plan`. Bookmarks, bases, titles, and bodies all depend
@@ -71,9 +74,13 @@ calls it replaces.
    it as the first revision's base.
 5. For each revision with `bookmark_exists: false`, create the proposed
    bookmark: `jj bookmark create <bookmark> -r <change_id>`. The script
-   has already built the name (`kprs/<ticket>/<slug>`, lowercased, slug
-   ≤50 chars) and suffixed it if it collides — don't rename it. Existing
-   bookmarks keep their names.
+   has already built the name (`kprs/<ticket>/<slug>`, or `kprs/<slug>`
+   with no ticket; lowercased, slug ≤50 chars, ticket not repeated in
+   the slug) and suffixed it if it collides — don't rename it.
+6. For each revision with `rename_to`, run
+   `jj bookmark rename <bookmark> <rename_to>` without asking the user,
+   and use the new name from here on. Other existing bookmarks keep
+   their names.
 
 Show a table (change ID, bookmark, title) so the user sees what was
 created, then continue to Step 3 — informational only, not a
@@ -134,6 +141,11 @@ $S pr <bookmark> <base> --title-file <title_file> --body-file <body_file> \
 
 It pushes the bookmark, then reuses the open PR for that branch if there
 is one, moving its base when the base is wrong (`base_fixed`).
+If it returns `{"status":"bad_prefix","bookmark":...,"suggested":...}`,
+the bookmark doesn't start with `kprs/`: run
+`jj bookmark rename <bookmark> <suggested>` without asking the user,
+retry with the new name, and pass the new name as `<base>` for the
+revisions above it.
 Otherwise it creates the PR, assigned to you (`--assignee @me`). Reuse
 makes re-running a stack safe. The result's `action` is `created` or
 `reused`. Collect each `url`. A push or `gh` failure halts with the
@@ -157,6 +169,7 @@ Print a table of all PRs, with Step 7's `action`:
 |----------|--------|--------|
 | `kprs/dp-1234/add-auth-handler` | https://github.com/org/repo/pull/42 | created |
 | `kprs/dp-1234/add-auth-tests` | https://github.com/org/repo/pull/43 | reused (base fixed) |
+| `kprs/add-auth-docs` (no ticket) | https://github.com/org/repo/pull/44 | created |
 
 ## Step 10 — Delayed readiness check
 

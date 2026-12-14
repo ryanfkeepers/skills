@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import sys
@@ -67,17 +69,19 @@ class PlanTest(unittest.TestCase):
     def test_bookmarks_bases_and_files(self):
         runner = plan_run([
             rev("ccc", [], "Add tests\n\nCovers the handler.\n"),
-            rev("bbb", ["dp-12/existing"], "Wire handler\n"),
+            rev("bbb", ["claude/dp-12/existing"], "Wire handler\n"),
             rev("aaa", [], "Add Auth Handler!! (v2)\n\nBody line.\n"),
         ], self.root)
         out = self.plan(runner)
         r = out["revisions"]
         self.assertEqual([x["change_id"] for x in r], ["aaa", "bbb", "ccc"])
         self.assertEqual([x["bookmark"] for x in r],
-                         ["kprs/dp-12/add-auth-handler-v2", "dp-12/existing",
+                         ["kprs/dp-12/add-auth-handler-v2", "claude/dp-12/existing",
                           "kprs/dp-12/add-tests"])
+        self.assertEqual([x.get("rename_to") for x in r],
+                         [None, "kprs/dp-12/existing", None])
         self.assertEqual([x["base"] for x in r],
-                         ["main", "kprs/dp-12/add-auth-handler-v2", "dp-12/existing"])
+                         ["main", "kprs/dp-12/add-auth-handler-v2", "kprs/dp-12/existing"])
         self.assertEqual([x["bookmark_exists"] for x in r], [False, True, False])
         with open(r[0]["body_file"]) as f:
             self.assertEqual(f.read(), "Body line.\n")
@@ -122,9 +126,42 @@ class PlanTest(unittest.TestCase):
         [r] = self.plan(runner)["revisions"]
         self.assertEqual(r["plan_docs"], ["auth-plan.md"])
 
+    def test_no_ticket_drops_the_ticket_section(self):
+        runner = plan_run([rev("aaa", [], "Add tests\n")], self.root)
+        [r] = pps.cmd_plan(runner, "aaa", "ccc", None, self.out)["revisions"]
+        self.assertEqual(r["bookmark"], "kprs/add-tests")
+
+    def test_ticket_in_title_is_not_repeated_in_slug(self):
+        runner = plan_run([rev("aaa", [], "DP-12: Add tests\n")], self.root)
+        [r] = self.plan(runner)["revisions"]
+        self.assertEqual(r["bookmark"], "kprs/dp-12/add-tests")
+
+    def test_title_that_is_only_the_ticket_falls_back_to_change_id(self):
+        runner = plan_run([rev("aaa", [], "DP-12\n")], self.root)
+        [r] = self.plan(runner)["revisions"]
+        self.assertEqual(r["bookmark"], "kprs/dp-12/aaa")
+
+    def test_prefixed_existing_bookmark_needs_no_rename(self):
+        runner = plan_run([rev("aaa", ["kprs/dp-12/x"], "Next\n")], self.root)
+        [r] = self.plan(runner)["revisions"]
+        self.assertNotIn("rename_to", r)
+
     def test_unsafe_revision_refused(self):
         with self.assertRaises(ValueError):
             pps.cmd_plan(plan_run([], self.root), "a; rm -rf /", "b", "T", self.out)
+
+    def test_strip_ticket(self):
+        for text, want in [("DP-101 foo the bar", "foo-the-bar"),
+                           ("foo DP-101 bar", "foo-bar"),
+                           ("foo the bar", "foo-the-bar"),
+                           ("dp-1010 foo", "dp-1010-foo"),
+                           ("DP-101", "")]:
+            self.assertEqual(pps.slugify(text, "DP-101"), want, text)
+
+    def test_kprs_name(self):
+        self.assertEqual(pps.kprs_name("foo"), "kprs/foo")
+        self.assertEqual(pps.kprs_name("claude/foo"), "kprs/foo")
+        self.assertEqual(pps.kprs_name("claude/dp-101/foo"), "kprs/dp-101/foo")
 
     def test_slug_is_capped_on_a_word_boundary(self):
         slug = pps.slugify("word " * 30)
@@ -156,7 +193,7 @@ class PrTest(unittest.TestCase):
 
     def test_creates_with_assignee_me_and_body_file(self):
         runner = self.runner()
-        out = pps.cmd_pr(runner, "dp-1/a", "main", self.title, self.body, reviewers=["bob"])
+        out = pps.cmd_pr(runner, "kprs/dp-1/a", "main", self.title, self.body, reviewers=["bob"])
         self.assertEqual((out["action"], out["url"]), ("created", URL1))
         self.assertEqual(out["push"], ["Move bookmark b"])
         [create] = runner.ran("pr", "create")
@@ -167,7 +204,7 @@ class PrTest(unittest.TestCase):
 
     def test_reuses_open_pr_and_fixes_base(self):
         runner = self.runner(existing=[{"number": 7, "url": URL2, "baseRefName": "old"}])
-        out = pps.cmd_pr(runner, "dp-1/a", "dp-1/base", self.title, self.body)
+        out = pps.cmd_pr(runner, "kprs/dp-1/a", "dp-1/base", self.title, self.body)
         self.assertEqual((out["action"], out["url"]), ("reused", URL2))
         self.assertEqual(out["base_fixed"], {"from": "old", "to": "dp-1/base"})
         self.assertEqual(runner.ran("pr", "create"), [])
@@ -175,19 +212,36 @@ class PrTest(unittest.TestCase):
 
     def test_reuse_with_matching_base_makes_no_edit(self):
         runner = self.runner(existing=[{"number": 7, "url": URL2, "baseRefName": "main"}])
-        out = pps.cmd_pr(runner, "dp-1/a", "main", self.title, self.body)
+        out = pps.cmd_pr(runner, "kprs/dp-1/a", "main", self.title, self.body)
         self.assertNotIn("base_fixed", out)
         self.assertEqual(runner.ran("pr", "edit"), [])
 
     def test_push_failure_stops_before_gh(self):
         runner = self.runner(push=(1, "", "rejected: stale info"))
         with self.assertRaises(pps.CmdError):
-            pps.cmd_pr(runner, "dp-1/a", "main", self.title, self.body)
+            pps.cmd_pr(runner, "kprs/dp-1/a", "main", self.title, self.body)
         self.assertEqual(runner.ran("pr"), [])
+
+    def test_unprefixed_bookmark_is_refused_before_any_push(self):
+        runner = self.runner()
+        with self.assertRaises(pps.BadPrefix) as ctx:
+            pps.cmd_pr(runner, "claude/dp-1/a", "main", self.title, self.body)
+        self.assertEqual(ctx.exception.suggested, "kprs/dp-1/a")
+        self.assertEqual(runner.calls, [])
+
+    def test_main_reports_bad_prefix(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = pps.main(["pr", "claude/dp-1/a", "main", "--title-file", self.title,
+                             "--body-file", self.body], runner=self.runner())
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out.getvalue()),
+                         {"status": "bad_prefix", "bookmark": "claude/dp-1/a",
+                          "suggested": "kprs/dp-1/a"})
 
     def test_draft_and_repo_pass_through(self):
         runner = self.runner()
-        pps.cmd_pr(runner, "dp-1/a", "main", self.title, self.body, repo="o/r", draft=True)
+        pps.cmd_pr(runner, "kprs/dp-1/a", "main", self.title, self.body, repo="o/r", draft=True)
         [create] = runner.ran("pr", "create")
         self.assertIn("--draft", create)
         self.assertEqual(create[create.index("--repo") + 1], "o/r")
