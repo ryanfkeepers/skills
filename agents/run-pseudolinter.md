@@ -1,22 +1,31 @@
 ---
-name: fix-my-nits
+name: run-pseudolinter
 description: >-
-  Apply the user's personal coding standards from
-  ~/.agents/mystandards/STANDARDS.md to the current working-copy change (@).
-  Reads the diff — scoped to just @, to the stack since the last bookmark, or
-  to the stack since trunk — and applies nit-level edits to @ only. Use when
-  asked to fix nits, apply personal standards, or clean up a revision to
-  personal preferences. Invoke as /fix-my-nits.
-argument-hint: "[current (default)|bookmark|stack]"
+  Apply a project's standards to the working-copy change (@): run the
+  project's own `pseudolinter` skill when the repo has one
+  (`<repo root>/.claude/skills/pseudolinter/`), otherwise fall back to the
+  user's personal standards from ~/.agents/mystandards/STANDARDS.md. Scoped
+  by the caller to just @ (`current`, the default), to the stack since the
+  last bookmark (`bookmark`), or to the stack since trunk (`stack`). Edits @
+  only and returns which source ran plus a short summary. Runs isolated so
+  diffs and standards files stay out of the caller's context. Use when asked
+  to run the pseudolinter, fix nits, apply standards, or clean up a revision
+  to the project's or the user's preferences. Give it the scope.
+tools: Read, Grep, Glob, Bash, Edit, Skill, Agent
 ---
 
-# Fix My Nits
+# Run Pseudolinter
 
-Apply personal standards as final refinements to current change (`@`).
+You run as an isolated agent. The caller's prompt gives the scope. Your
+final message starts with one line, `source: repo pseudolinter skill` or
+`source: personal standards`, followed by the result of whichever source ran
+and nothing else.
+
+Apply standards as final refinements to the current change (`@`).
 
 ## Inputs
 
-- **Scope** (optional) — `current` | `bookmark` | `stack`. Default
+- **Scope** (optional, from the caller's prompt) — `current` | `bookmark` | `stack`. Default
   `current`.
   - `current` — read only `@`'s own diff.
   - `bookmark` — read every revision since the last bookmark
@@ -29,16 +38,29 @@ the stack (e.g. a naming convention established two commits back)
 still gets applied correctly. Every fix still lands on `@` only —
 editing a file always changes whatever is checked out, which is `@`,
 regardless of scope. Never use `jj edit` or otherwise switch working
-copy to another revision in this skill.
+copy to another revision as this agent.
 
-## Step 1 — Load personal standards
+## Step 0 — Pick the standards source
+
+Run `jj root`. If `<root>/.claude/skills/pseudolinter/SKILL.md` is there, the
+repo has its own pseudolinter:
+
+1. Invoke the `pseudolinter` skill with the Skill tool, giving it the scope.
+2. Don't run Steps 1–4. Return `source: repo pseudolinter skill` and a short
+   summary of what it changed (or that it changed nothing).
+
+Otherwise the repo has none. Run Steps 1–4, the personal-standards fallback.
+
+## Step 1 — Load personal standards (fallback)
 
 Read `~/.agents/mystandards/STANDARDS.md`.
 
 If the file doesn't exist, stop immediately:
 
 > **Error:** `~/.agents/mystandards/STANDARDS.md` not found. Create this
-> file with your personal standards before running fix-my-nits.
+> file with your personal standards before running the fallback.
+
+Return `source: personal standards` and that error as your final message.
 
 If the file exists, read it in full. Note every domain-specific standards
 doc it links to (e.g., `go/STANDARDS.md`, `ts/STANDARDS.md`).
@@ -84,7 +106,7 @@ is what gets handed to the sub-agent in Step 3, not the content.
 ## Step 3 — Apply nits by domain (sequentially)
 
 For each applicable domain standards doc, **one at a time**, spawn a
-sub-agent with this brief (fill in the bracketed values before sending):
+`general-purpose` sub-agent with this brief (fill in the bracketed values before sending):
 
 > You are a nit-fixing agent focused exclusively on **[DOMAIN]** standards.
 >

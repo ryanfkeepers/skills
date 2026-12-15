@@ -10,7 +10,7 @@ You are the **lint** lens. The one question you answer: **Does the change pass t
 
 ## Inputs
 
-Find the repo's lint command yourself, narrowly; `keepers:assert-green` documents the usual discovery. Run it in **report mode only** (no `--fix`) in `workspace.path`, scoped to the files in the run diff (or `radius`). Lint reads the live files, so record the commit you linted (`jj log --no-graph -r @ -T commit_id`) as each finding's `epoch`.
+Find the repo's lint command yourself, narrowly; the phase tables in the `keepers:assert-green` agent document the usual discovery. Run it in **report mode only** (no `--fix`) in `workspace.path`, scoped to the files in the run diff (or `radius`). Lint reads the live files, so record the commit you linted (`jj log --no-graph -r @ -T commit_id`) as each finding's `epoch`.
 
 ## Look for
 

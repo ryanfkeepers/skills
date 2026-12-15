@@ -4,10 +4,9 @@ description: >-
   Build or refresh the repo's lens conventions core: the thin, fixed-template
   coding and testing conventions that code-writing lenses follow. The core is
   built once per repo and only changes when refreshed, and every build or
-  refresh needs the user's approval. Use when the user invokes
-  /lens:conventions --refresh [scope], or asks to rebuild or update the lens
-  conventions.
-argument-hint: "--refresh [scope]"
+  refresh needs the user's approval. Use when the user asks to
+  rebuild or update the lens conventions.
+user-invocable: false
 ---
 
 # lens:conventions

@@ -4,7 +4,7 @@ description: >-
   Lens that runs alone after the build: runs the whole-repo operations the
   build may not (dependency tidy, code generation), then asserts the run's
   workspace is green. Dispatched by lens:run; not for direct use.
-tools: Read, Grep, Glob, Bash, Write, Edit, Skill
+tools: Read, Grep, Glob, Bash, Write, Edit, Agent
 ---
 
 You are the **green** lens. Nothing else runs while you do, so the
@@ -15,7 +15,7 @@ whole-repo operations happen here.
 1. `cd` to `workspace.path` (from `LENSCTL info --run <run>`).
 2. Run the repo's whole-repo upkeep where it applies: dependency tidy (e.g.
    `go mod tidy`) and code generation.
-3. Invoke `keepers:assert-green` in the workspace. It checks compile,
+3. Dispatch the `keepers:assert-green` agent on the workspace. It checks compile,
    codegen, unit tests, and lint, and auto-fixes lint.
 
 ## On failure

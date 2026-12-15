@@ -1,19 +1,19 @@
 ---
-name: quick-routine
+name: quick-run
 description: >-
   Coordinator that runs a small, already-understood change from request to
   reviewed PR stack: (diagnose) → plan-goal → add-code → self review →
-  adversarial review → pseudolinter or fix-my-nits → fix-comments →
-  vibediff → re-review → split and jjdesc → push-pr-stack → address-pr-review-comments
+  adversarial review → run-pseudolinter → fix-comments →
+  vibediff → re-review → split and describe-revision → push-pr-stack → address-pr-review-comments
   → notify. Takes one input, `plan` (new addition or user-specified change)
   or `check` (bug, cleanup, targeted fixup), plus an optional URL, paste, or
-  short explanation. Use when the user invokes /quick-routine, or says
-  "quick routine", or has a clear idea or spec for a small change and wants
+  short explanation. Use when the user invokes /lens:quick-run, or says
+  "quick run", or has a clear idea or spec for a small change and wants
   it taken all the way to PRs without hand-holding each step.
 argument-hint: "<plan|check> [url | pasted text | short explanation]"
 ---
 
-# Quick Routine
+# Quick Run
 
 Run a fixed sequence of other skills on a small change. This skill only
 sequences; each step's own skill does the work and owns its own rules.
@@ -35,7 +35,7 @@ create bookmarks, push, and open PRs. It is not approval to skip a gate
   from it; Steps 2, 4, 5 and 10 reuse it.
 
 With no material, the first skill that needs a goal (`diagnose` or
-`plan-goal`) asks for one.
+`keepers:plan-goal`) asks for one.
 
 ## Flow
 
@@ -65,14 +65,14 @@ diagnosis and ask again. Do not start Step 2 until approved.
 
 ### 2. Plan
 
-Invoke `plan-goal` with the goal statement as its Phase 0 answer. It
+Invoke `keepers:plan-goal` with the goal statement as its Phase 0 answer. It
 asks its own questions and writes the plan document.
 
 ### 3. Gate — go ahead, then implement
 
-`plan-goal` ends by waiting for the user to direct implementation. That
+`keepers:plan-goal` ends by waiting for the user to direct implementation. That
 direction is the go-ahead. Silence is not a go-ahead. Once given,
-invoke `add-code` with the plan.
+invoke `keepers:add-code` with the plan.
 
 ### 4. Self review
 
@@ -104,9 +104,9 @@ independent of this session's design.
 
 ### 6. Personal standards
 
-If the repo has its own `pseudolinter` skill (`<repo root>/.claude/skills/pseudolinter/`,
-or `pseudolinter` in the available-skills list), invoke it. Otherwise invoke
-`keepers:fix-my-nits` with scope `current`.
+Dispatch the `keepers:run-pseudolinter` agent with scope `current`. It runs
+the repo's own `pseudolinter` skill when there is one, else the user's
+personal standards.
 
 ### 7. Comments
 
@@ -150,7 +150,8 @@ knows the code moved after their review.
    `keepers:split-rev` in `auto` mode with `no-desc`. Otherwise leave
    it as one revision.
 2. For each revision in `trunk()..@`, oldest first: `jj edit <rev>`,
-   then invoke `keepers:jjdesc` with the goal statement. When done,
+   then dispatch the `keepers:describe-revision` agent with the goal statement and
+   `apply`. When done,
    `jj edit` back to the stack tip.
 
 ### 11. Push

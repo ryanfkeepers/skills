@@ -1,14 +1,20 @@
 ---
 name: assert-green
 description: >-
-  Assert that the current repo is fully green: compilation, code generation
-  (if present), unit tests, and linting — in that order. Fails fast on the
-  first broken phase and reports the failure. Auto-fixes lint failures; does
-  not fix anything else. Use when asked to assert green, check if the repo is
-  clean, verify all checks pass, or before committing or opening a PR.
+  Assert that a repo is fully green: compilation, code generation (if
+  present), unit tests, and linting, in that order. Fails fast on the first
+  broken phase and returns a short report. Auto-fixes lint failures; fixes
+  nothing else. Runs isolated so build and test logs stay out of the caller's
+  context. Use before committing or opening a PR, or when asked to assert
+  green or verify all checks pass. Give it the directory to assert.
+tools: Read, Grep, Glob, Bash, Edit, Skill
 ---
 
 # Assert Green
+
+You run as an isolated agent. The caller's prompt names the directory to
+assert (default: your working directory). Your final message is the report
+in the Reporting section and nothing else.
 
 Assert 4 phases pass in order. **Stop at first failure.** No fixes —
 assertion only — **exception: lint (Phase 4) auto-fixed.** Report what
@@ -18,7 +24,7 @@ failed and why.
 
 ## Phase 0 — Cached commands
 
-`$G` below is short for `python3 ${CLAUDE_SKILL_DIR}/scripts/greencache.py`.
+`$G` below is short for `python3 ${CLAUDE_PLUGIN_ROOT}/shared/assert-green/greencache.py`.
 Write it out in full every time.
 
 Run `$G get` in the directory being asserted.
@@ -217,7 +223,7 @@ remaining violations and stop.
 
 **On any other failure:** State which phase failed, quote relevant
 output (compiler error, test failure), stop. Don't proceed to next
-phase. Don't suggest fixes unless user asks.
+phase. Don't suggest fixes unless the caller asks.
 
 **On full pass:** State all four phases passed (or three, if codegen
 skipped). List commands run and exit codes.

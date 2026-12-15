@@ -8,7 +8,7 @@ description: >-
   value they govern) to the current working-copy change (@). Reads the
   diff — scoped to just @, to the stack since the last bookmark, or to
   the stack since trunk — and edits only comments on @. A targeted
-  fix-my-nits variant with no standards file to read; the rule is fixed.
+  run-pseudolinter variant with no standards file to read; the rule is fixed.
   Use when asked to fix comments, clean up comment noise, or trim
   over-explained comments. Invoke as /fix-comments.
 argument-hint: "[current|bookmark (default)|stack]"
@@ -17,7 +17,7 @@ argument-hint: "[current|bookmark (default)|stack]"
 # Fix Comments
 
 Apply the fixed comment-content standard as a final refinement to current
-change (`@`). Same shape as `fix-my-nits`, narrowed to comments — no
+change (`@`). Same shape as `run-pseudolinter`, narrowed to comments — no
 standards file to load; the rule below is the whole standard.
 
 ## Inputs

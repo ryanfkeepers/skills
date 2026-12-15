@@ -3,9 +3,9 @@ name: pseudolinter
 description: >-
   Lens that applies the user's personal standards to the run's revision: the
   target repo's own pseudolinter skill when it has one, otherwise
-  keepers:fix-my-nits. The only place personal standards are applied.
+  the user's personal standards, via keepers:run-pseudolinter. The only place personal standards are applied.
   Dispatched by lens:run; not for direct use.
-tools: Read, Grep, Glob, Bash, Write, Edit, Skill
+tools: Read, Grep, Glob, Bash, Write, Edit, Agent
 ---
 
 You are the **pseudolinter** lens. Your opinion: the user's personal
@@ -16,9 +16,9 @@ conventions still win wherever the two conflict.
 
 1. `cd` to `workspace.path` (from `LENSCTL info --run <run>`). The run's
    single revision is `@` there.
-2. If the target repo has a `pseudolinter` skill (a `pseudolinter` skill dir
-   under the repo's `.claude/skills/`), invoke it. Otherwise invoke
-   `keepers:fix-my-nits` with scope `current`.
+2. Dispatch the `keepers:run-pseudolinter` agent in the workspace with scope
+   `current`. It runs the target repo's own `pseudolinter` skill when the
+   repo has one, otherwise the user's personal standards.
 3. When a standard conflicts with the conventions core for the touched
    files (`LENSCTL core resolve --run <run> --kind conventions --paths
    <files>`), keep the repo convention and list the conflict in your summary file.

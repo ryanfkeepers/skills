@@ -65,8 +65,10 @@ calls it replaces.
    `title_file`, `body_file`, `needs_description`, `plan_docs`, and, for an
    existing bookmark that doesn't start with `kprs/`, `rename_to`.
 3. **Description.** For any revision with `needs_description: true`,
-   invoke `keepers:jjdesc` to generate one — don't ask user to write it
-   — then rerun `plan`. Bookmarks, bases, titles, and bodies all depend
+   dispatch the `keepers:describe-revision` agent to generate one, with the change's
+   goal and `apply` in its prompt (ask the user for the goal only if you
+   don't have it) — don't ask user to write the description — then rerun
+   `plan`. Run `jj edit` to that revision first. Bookmarks, bases, titles, and bodies all depend
    on descriptions.
 4. **Base.** When `base` was supplied, use it as the first revision's
    base. Otherwise, `base_ambiguous` means two bookmarked branches sit
@@ -120,12 +122,12 @@ non-working-copy revision in the stack.)
 ## Step 6 — Verify each bookmark
 
 For each bookmarked revision (oldest first), before creating any PR,
-invoke `keepers:assert-green`.
+dispatch the `keepers:assert-green` agent on the repo directory.
 
 - Passes → proceed to Step 7.
 - Fails for any bookmark → **halt immediately**. Report which bookmark
   failed and why. Don't proceed to Step 7 until user resolves it and
-  verification passes for that bookmark. Re-run `keepers:assert-green`
+  verification passes for that bookmark. Re-dispatch `keepers:assert-green`
   after each fix attempt; continue only once it passes. In `auto`, stop
   and report the failure to the caller instead of waiting.
 

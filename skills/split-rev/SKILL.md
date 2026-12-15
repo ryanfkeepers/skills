@@ -6,6 +6,7 @@ description: >-
   any code. Use when a change is too large to review in one pass, the user
   wants to break a revision into logical review units, or when asked to
   split, slice, or decompose a commit or revision.
+user-invocable: false
 ---
 
 # split-rev
@@ -124,7 +125,9 @@ jj edit @-
 ```
 
 If the revision already has a description, keep it and move on.
-Otherwise invoke `jjdesc` to write and apply the commit description.
+Otherwise dispatch the `keepers:describe-revision` agent, with the change's goal (ask
+the user if unknown) and `apply` in its prompt, to write and apply the
+commit description.
 
 ### 6c. Verify
 

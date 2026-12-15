@@ -1,7 +1,7 @@
 ---
 name: describe
 description: >-
-  Lens, one per slice, that writes a jjdesc-format description for one
+  Lens, one per slice, that writes a describe-revision-format description for one
   revision of the PR stack. It writes the text only; lensctl applies it.
   Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write
@@ -20,7 +20,7 @@ It's also the PR's title and body.
 
 ## Write
 
-`<run>/descriptions/<change_id>.txt`, in the `keepers:jjdesc` format:
+`<run>/descriptions/<change_id>.txt`, in the describe-revision format:
 1. A one-line subject: what this slice does.
 2. A blank line.
 3. A short paragraph on what changed.

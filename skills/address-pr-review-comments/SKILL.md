@@ -256,9 +256,9 @@ Counter-example (avoid):
 
 ## Step 4 — Verify
 
-Skip this step if no revision was staged. Otherwise invoke
-`keepers:assert-green`. If it fails, **halt** — report what
-failed, wait for the user to resolve it, re-run `keepers:assert-green`.
+Skip this step if no revision was staged. Otherwise dispatch
+the `keepers:assert-green` agent. If it fails, **halt** — report what
+failed, wait for the user to resolve it, re-dispatch `keepers:assert-green`.
 Don't proceed to Step 5 until it passes. In lens mode, report the failure
 to the caller instead of waiting.
 
@@ -294,15 +294,15 @@ Otherwise, review the `@` diff twice, in this order:
 If either review reports a confirmed issue, **ask the user** (⚠️) how to
 handle each one — fix, skip, or investigate — the same way as manual
 mode in Step 3. In lens mode, ask through the relay. Apply the chosen
-fixes (edit-only), re-run `keepers:assert-green` (Step 4), then repeat
+fixes (edit-only), re-dispatch `keepers:assert-green` (Step 4), then repeat
 this step's reviews on the new `@` diff. Loop until both reviews come
 back clean or the user skips every remaining issue.
 
 ## Step 6 — Describe and push
 
-Invoke `keepers:jjdesc` to write the description for the new revision.
-In lens mode, give it the goal "address review comments" so it doesn't
-stop to ask. Then:
+Dispatch the `keepers:describe-revision` agent to write the description for the new
+revision, with the goal "address review comments" and `apply` in its
+prompt. Then:
 
 ```
 jj git push --bookmark <bookmark-name>

@@ -13,10 +13,9 @@ settlement, and the report.
 /lens:init                            build the cores a run needs (user approves each)
 /lens:run <proposal> [--base <rev>]   start a run (the repo must be initialized)
 /lens:resume [run-dir]                continue an interrupted or halted run
-/lens:conventions --refresh           rebuild the conventions core (user approves)
-/lens:contract-layers --refresh       rebuild the contract-layers core (user approves)
 /lens:review-stack [pr-url... | revset]  review a stack (or one PR) as one whole with every lens, then a page
 /lens:quick-review <what> [focus]     built-in review plus an outside review of a revision or PR, same page
+/lens:quick-run <plan|check> [...]    take a small, already-understood change to a reviewed PR stack
 ```
 
 ## Quick review (`/lens:quick-review`)
@@ -72,7 +71,7 @@ the PR agents both load it, so the two cannot drift.
 ## Requirements
 
 - The `keepers` plugin. Lenses call `assert-green`, `adversarial-validator`,
-  `fix-my-nits`, `split-rev`, `push-pr-stack`, `make-human-ticket`,
+  `run-pseudolinter`, `split-rev`, `push-pr-stack`, `make-human-ticket`,
   `address-pr-review-comments`, `visualize-design`, and `visualize-changes`.
 - `jj`, `graphify`, `gh`, and `vibediff` on PATH.
 - `crush` and `codex` are optional. adversarial-review uses `crush` when

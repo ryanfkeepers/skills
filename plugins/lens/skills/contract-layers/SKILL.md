@@ -5,9 +5,8 @@ description: >-
   each major layer boundary (transport, business, store, sdk) and what each
   boundary promises. The core is built once per repo and only changes when
   refreshed, and every build or refresh needs the user's approval. Use when
-  the user invokes /lens:contract-layers --refresh [scope], or asks to rebuild
-  or update the lens contract layers.
-argument-hint: "--refresh [scope]"
+  the user asks to rebuild or update the lens contract layers.
+user-invocable: false
 ---
 
 # lens:contract-layers
