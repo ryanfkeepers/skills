@@ -6,10 +6,10 @@ description: >-
   Bothers, Nits, Refuted) with an inner tab per reviewer that found something, each
   finding as a card with the diff around it, the problem, a suggestion, a
   verdict, and a link to the line on GitHub. It renders the spec that
-  review-pr's compose step writes; it is never written by hand. Uses the same
+  review-stack's compose step writes; it is never written by hand. Uses the same
   page shell as visualize-changes, visualize-design and visualize-bug (same
   look, settings, links, hotkeys). Publishes a claude.ai Artifact link and
-  writes a standalone .html. Use when lens:review-pr reaches its page step, or
+  writes a standalone .html. Use when lens:review-stack reaches its page step, or
   when the user invokes /visualize-pr-review with a compose spec. Not for
   explaining a design (use visualize-changes) and not for explaining a bug
   (use visualize-bug).
@@ -36,7 +36,7 @@ That sets what belongs on the page:
 
 The shell is shared and fixed. `${CLAUDE_SKILL_DIR}/../../shared/viz-shell/`
 owns layout, theming, settings, tabs, links and hotkeys. Don't hand-write page
-HTML or CSS, and don't hand-write the spec: `review-pr`'s compose step builds
+HTML or CSS, and don't hand-write the spec: `review-stack`'s compose step builds
 it from the reviewers' results, and hand-edited findings would break the
 promise that every card is something a reviewer reported.
 
@@ -44,7 +44,7 @@ promise that every card is something a reviewer reported.
 
 ### 1. Get the spec
 
-The input is the JSON spec written by `prctl compose` (see `lens:review-pr`),
+The input is the JSON spec written by `prctl compose` (see `lens:review-stack`),
 under `/tmp`. If the user invokes this skill directly, ask for that path. Don't
 construct one. `${CLAUDE_SKILL_DIR}/references/example-spec.json` shows the
 shape.

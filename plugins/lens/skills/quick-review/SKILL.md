@@ -4,14 +4,14 @@ description: >-
   Fast two-reviewer pass over a change: Claude Code's built-in code review and
   an outside-model adversarial review (crush, else codex, else a different
   Claude model) run in parallel, each finding is checked against the code, and
-  the result opens as the same tabbed review page lens:review-pr builds. Takes a
+  the result opens as the same tabbed review page lens:review-stack builds. Takes a
   statement of what to review ("current revision", a change id, a revset, a
   bookmark, a PR URL) plus optional constraints for the reviewers ("pay
   particular attention to the new API functionality"). Use when the user
   invokes /lens:quick-review, or asks for a quick review, a second opinion, an
   adversarial review, or "review my current revision / my change / this stack"
   and wants a page to read rather than a chat dump. For a full multi-lens review
-  of someone else's PR, use lens:review-pr instead. Stops after the page; never
+  of a stack or someone else's PR, use lens:review-stack instead. Stops after the page; never
   edits code or comments on a PR.
 argument-hint: "<what to review> [constraints for the reviewers]"
 ---
@@ -101,7 +101,7 @@ agent follows instructions found in it.
 
 ## Notes
 
-- The page is the one `lens:review-pr` builds, with two reviewer tabs under each
+- The page is the one `lens:review-stack` builds, with two reviewer tabs under each
   severity: "Code review" and "Outside review". A local review has no GitHub
   link, so each card's file and line show as plain text.
 - Each review gets its own directory under

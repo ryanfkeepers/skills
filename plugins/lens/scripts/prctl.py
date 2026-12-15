@@ -1,9 +1,12 @@
-"""Plumbing for review-pr: review someone else's GitHub PR with the lens reviewers.
+"""Plumbing for review-stack: review a stack of GitHub PRs, or one, as a single change with the lens reviewers.
 
-quick-review reuses everything below with a restricted roster (`prepare --only`) or, for a revision with
-no PR, `prepare-local`, which reviews it in the repo it runs in and builds no clone or graph.
+`stack` walks a PR's base chain down to trunk. `prepare --pr` takes one PR, or several that form one lineage:
+the reviewed change is then the whole range, trunk-side base to top head, never a PR at a time.
 
-The review-pr controller only coordinates. This script does everything that has
+quick-review reuses everything below with a restricted roster (`prepare --only`) or, for a revision or a
+revset range with no PR, `prepare-local`, which reviews it in the repo it runs in and builds no clone or graph.
+
+The review-stack controller only coordinates. This script does everything that has
 a right answer: clones the PR's repo, keeps its graph current, makes a jj
 workspace at the PR head, lists the reviewers to dispatch, collects and checks
 what they return, and writes the spec that visualize-pr-review renders.
@@ -13,7 +16,7 @@ Layout, under ~/.claude/lens/ (override with LENS_HOME), never inside any repo:
   gh-<owner>-<repo>/repo/            managed jj clone
   gh-<owner>-<repo>/graph/core/      graph tracking trunk (same layout as lensctl's)
   gh-<owner>-<repo>/conventions/     optional conventions core, placed by the user
-  gh-<owner>-<repo>/prs/<n>-<head7>/ one review: review.json, diff.patch, snapshot/,
+  gh-<owner>-<repo>/prs/<n>-<head7>/ one review (<bottom>to<top>-<head7> for a stack): review.json, diff.patch, snapshot/,
                                      workspace/, findings/, collected.json, triaged.json
 
 All output is compact JSON; a failure prints {"error": ...} and exits 1.
@@ -45,6 +48,7 @@ CAUSES = ("incorrect", "incomplete", "out_of_scope", "by_design", "other")
 MAX_SOURCE_LINES = 4
 MAX_SENTENCES = 3
 MAX_WHY_WORDS = 10
+MAX_STACK = 30
 
 LENS_REVIEWERS = [
     ("blast-radius", "Blast radius"),
@@ -65,7 +69,8 @@ OTHER_REVIEWERS = [
     ("adversarial", "Outside review", "lens:pr-adversarial"),
 ]
 
-# a revision has no graph, so only the reviewers that need none can read it
+# a revision has no graph: the quick review runs just these two; --full adds the lenses, and decoherence
+# reports itself not applicable
 LOCAL_REVIEWERS = ("generic", "adversarial")
 
 PR_URL = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/(\d+)(?:[/?#].*)?$")
@@ -279,6 +284,9 @@ def build_link(pr, path, line, line_end, side, diff):
     old_side = side == "old"
     ranges = diff["old" if old_side else "new"].get(path, [])
     hit = next(((s, e) for s, e in ranges if s <= line <= e), None)
+    if pr.get("stack"):
+        # the reviewed diff spans several PRs, so no one PR's files view holds the line
+        hit = None
     if hit:
         letter = "L" if old_side else "R"
         digest = hashlib.sha256(path.encode()).hexdigest()
@@ -604,6 +612,8 @@ def pr_label(pr):
     """What the review covers, as a short phrase: owner/repo#n for a PR, repo and change id for a local revision."""
     if pr.get("local"):
         return f"{pr['repo']} {pr['number']}"
+    if pr.get("stack"):
+        return f"{pr['owner']}/{pr['repo']} stack #{pr['stack'][0]['number']} to #{pr['stack'][-1]['number']}"
     return f"{pr['owner']}/{pr['repo']}#{pr['number']}"
 
 
@@ -756,10 +766,17 @@ def build_spec(review, collected, triage):
     roster = [{"key": a["key"], "title": a["title"], "status": a["status"], "summary": a["summary"],
                "counts": a["counts"]} for a in agents]
     local = bool(pr.get("local"))
+    stacked = bool(pr.get("stack"))
+    if local:
+        eyebrow = f"{pr['repo']} · {pr['number']} · {pr['head_sha'][:7]} · by {pr['author']}"
+    elif stacked:
+        eyebrow = (f"{pr['owner']}/{pr['repo']} · stack #{pr['stack'][0]['number']} to #{pr['stack'][-1]['number']} · "
+                   f"{pr['head_sha'][:7]} · by {pr['author']}")
+    else:
+        eyebrow = f"{pr['owner']}/{pr['repo']} #{pr['number']} · {pr['head_sha'][:7]} · by {pr['author']}"
     return {
-        "title": "Quick Review" if local else "PR Review",
-        "eyebrow": (f"{pr['repo']} · {pr['number']} · {pr['head_sha'][:7]} · by {pr['author']}" if local else
-                    f"{pr['owner']}/{pr['repo']} #{pr['number']} · {pr['head_sha'][:7]} · by {pr['author']}"),
+        "title": "Quick Review" if local else "Stack Review" if stacked else "PR Review",
+        "eyebrow": eyebrow,
         "pr": {k: pr.get(k) for k in ("title", "url", "number", "author", "base", "head", "head_sha",
                                       "files", "additions", "deletions") if pr.get(k) is not None},
         "overview": {
@@ -945,12 +962,62 @@ def build_snapshots(clone, home, slug, rdir, ws_path, base_commit, base_name):
     return snap, core_commit
 
 
-def pr_diff(url, clone, base_commit, head_commit):
-    """GitHub's own diff, else jj's diff of the same range when GitHub refuses (it caps large PRs)."""
-    code, out, _ = cores.runner(["gh", "pr", "diff", url])
-    if code == 0 and out.strip():
-        return out if out.endswith("\n") else out + "\n"
+def pr_diff(url, clone, base_commit, head_commit, stacked=False):
+    """GitHub's own diff, else jj's diff of the same range when GitHub refuses (it caps large PRs).
+
+    A stack has no diff of its own on GitHub, so jj always gives the range from the base to the top head."""
+    if not stacked:
+        code, out, _ = cores.runner(["gh", "pr", "diff", url])
+        if code == 0 and out.strip():
+            return out if out.endswith("\n") else out + "\n"
     return cores.jj(clone, "diff", "--git", "--from", base_commit, "--to", head_commit) + "\n"
+
+
+def order_stack(metas):
+    """The PRs of one lineage, bottom first: each one's base branch is the head branch of the one below."""
+    heads = {m["headRefName"] for m in metas}
+    if len(heads) != len(metas):
+        raise PrError("two of the PRs share a head branch, so they are not one stack")
+    bottoms = [m for m in metas if m["baseRefName"] not in heads]
+    if len(bottoms) != 1:
+        raise PrError("the PRs are not one lineage: exactly one must sit on a branch outside the set")
+    ordered = [bottoms[0]]
+    while len(ordered) < len(metas):
+        above = [m for m in metas if m["baseRefName"] == ordered[-1]["headRefName"]]
+        if len(above) != 1:
+            raise PrError(f"the PRs are not one lineage: {len(above)} of them sit on {ordered[-1]['headRefName']}")
+        ordered.append(above[0])
+    return ordered
+
+
+def cmd_stack(url):
+    """The open PRs under a PR, found by following each base branch to the PR that has it as its head.
+
+    Bottom first, top PR last. The walk stops where a base branch is no open PR's head: that is trunk."""
+    owner, repo, number = parse_pr_url(url)
+    meta = fetch_meta(url, number)
+    chain, seen = [meta], {number}
+    while True:
+        base = meta["baseRefName"]
+        found = gh_json(["gh", "pr", "list", "--repo", f"{owner}/{repo}", "--state", "open", "--head", base,
+                         "--json", "number,url,headRefName,isCrossRepository", "--limit", "10"])
+        found = [p for p in found if p.get("headRefName") == base and not p.get("isCrossRepository")
+                 and p.get("number") not in seen]
+        if not found:
+            break
+        if len(found) > 1:
+            numbers = ", ".join(f"#{p['number']}" for p in found)
+            raise PrError(f"{numbers} are all open PRs with head branch {base}: name the stack's PRs explicitly")
+        if len(chain) >= MAX_STACK:
+            raise PrError(f"the stack under {url} is more than {MAX_STACK} PRs deep: name the PRs explicitly")
+        meta = fetch_meta(found[0]["url"], found[0]["number"])
+        chain.append(meta)
+        seen.add(meta["number"])
+    chain.reverse()
+    return {"owner": owner, "repo": repo, "prs": [
+        {"number": m["number"], "url": m.get("url") or "", "title": m.get("title") or "",
+         "author": (m.get("author") or {}).get("login") or "unknown", "base": m["baseRefName"],
+         "head": m["headRefName"], "state": m.get("state") or ""} for m in chain]}
 
 
 def parse_only(raw):
@@ -963,20 +1030,36 @@ def parse_only(raw):
     return keys or None
 
 
-def cmd_prepare(url, only=None, focus=""):
-    owner, repo, number = parse_pr_url(url)
+def cmd_prepare(urls, only=None, focus=""):
+    """Prepare a review of one PR, or of several PRs that form one lineage as a single change.
+
+    The reviewed change is the top PR's head against the fork point of the bottom PR's base."""
+    urls = [urls] if isinstance(urls, str) else list(urls)
+    parsed = [parse_pr_url(u) for u in urls]
+    if len({(o, r) for o, r, _ in parsed}) != 1:
+        raise PrError("the PRs are in different repositories, so they are not one stack")
+    if len({n for _, _, n in parsed}) != len(parsed):
+        raise PrError("the same PR is listed twice")
+    owner, repo, _ = parsed[0]
     slug = slug_of(owner, repo)
     home = lens_home()
     repo_home = cores.repo_home(home, slug)
     clone = os.path.join(repo_home, "repo")
-    meta = fetch_meta(url, number)
-    if not meta.get("headRepository") or not meta.get("headRepositoryOwner"):
-        raise PrError("the PR's head repository is gone, so its code cannot be fetched")
+    metas = [fetch_meta(u, n) for u, (_, _, n) in zip(urls, parsed)]
+    for m in metas:
+        if not m.get("headRepository") or not m.get("headRepositoryOwner"):
+            raise PrError(f"the head repository of #{m['number']} is gone, so its code cannot be fetched")
+    stacked = len(metas) > 1
+    if stacked:
+        metas = order_stack(metas)
+    meta, bottom = metas[-1], metas[0]
+    number = meta["number"]
+    url = (meta.get("url") or "") if stacked else urls[0]
 
     ensure_clone(owner, repo, clone)
     default = ensure_default_branch(owner, repo, clone, repo_home)
     cross = bool(meta.get("isCrossRepository"))
-    base_ref, head_ref = meta["baseRefName"], meta["headRefName"]
+    base_ref, head_ref = bottom["baseRefName"], meta["headRefName"]
     fetch_branches(clone, "origin", [default, base_ref] + ([] if cross else [head_ref]))
     remote = "origin"
     if cross:
@@ -993,17 +1076,18 @@ def cmd_prepare(url, only=None, focus=""):
     except cores.CoreError:
         raise PrError(f"cannot find where {head_ref} branches from {base_ref}; the base branch is not fetchable")
 
-    rdir = os.path.join(repo_home, "prs", f"{number}-{head_commit[:7]}")
+    label = f"{bottom['number']}to{number}" if stacked else str(number)
+    rdir = os.path.join(repo_home, "prs", f"{label}-{head_commit[:7]}")
     os.makedirs(os.path.join(rdir, "findings"), exist_ok=True)
     ws_path = os.path.join(rdir, "workspace")
-    ws_name = f"pr-{slug}-{number}-{head_commit[:7]}"
+    ws_name = f"pr-{slug}-{os.path.basename(rdir)}"
     if not os.path.isdir(ws_path):
         add_workspace(clone, ws_name, head_commit, ws_path)
 
     diff_path = os.path.join(rdir, "diff.patch")
     if not os.path.isfile(diff_path):
         with open(diff_path, "w") as f:
-            f.write(pr_diff(url, clone, base_commit, head_commit))
+            f.write(pr_diff(url, clone, base_commit, head_commit, stacked))
     with open(diff_path) as f:
         diff = parse_diff(f.read())
 
@@ -1021,18 +1105,27 @@ def cmd_prepare(url, only=None, focus=""):
             shutil.rmtree(os.path.join(rdir, "snapshot"), ignore_errors=True)
             snap, core_commit, graph_error = None, None, str(e)
     changed = sorted(set(diff["new"]) | set(diff["old"]) | diff["deleted"])
+    pr = {
+        "url": meta.get("url") or url, "owner": owner, "repo": repo, "number": number,
+        "title": meta.get("title") or "", "author": (meta.get("author") or {}).get("login") or "unknown",
+        "body": meta.get("body") or "", "state": meta.get("state") or "",
+        "base": base_ref, "head": head_ref, "head_sha": head_commit, "base_sha": base_commit,
+        "files": meta.get("changedFiles"), "additions": meta.get("additions"),
+        "deletions": meta.get("deletions"),
+    }
+    if stacked:
+        pr["stack"] = [{"number": m["number"], "url": m.get("url") or "", "title": m.get("title") or "",
+                        "base": m["baseRefName"], "head": m["headRefName"]} for m in metas]
+        pr["title"] = f"Stack of {len(metas)} PRs ending at: {meta.get('title') or ''}"
+        pr["body"] = "\n\n".join(f"## #{m['number']} {m.get('title') or ''}\n{m.get('body') or ''}" for m in metas)
+        pr["files"] = len(changed)
+        pr["additions"] = sum(m.get("additions") or 0 for m in metas)
+        pr["deletions"] = sum(m.get("deletions") or 0 for m in metas)
     review = {
-        "mode": "pr",
+        "mode": "stack" if stacked else "pr",
         "only": only,
         "focus": focus.strip(),
-        "pr": {
-            "url": meta.get("url") or url, "owner": owner, "repo": repo, "number": number,
-            "title": meta.get("title") or "", "author": (meta.get("author") or {}).get("login") or "unknown",
-            "body": meta.get("body") or "", "state": meta.get("state") or "",
-            "base": base_ref, "head": head_ref, "head_sha": head_commit, "base_sha": base_commit,
-            "files": meta.get("changedFiles"), "additions": meta.get("additions"),
-            "deletions": meta.get("deletions"),
-        },
+        "pr": pr,
         "dir": rdir,
         "repo": clone,
         "repo_home": repo_home,
@@ -1056,7 +1149,7 @@ def cmd_prepare(url, only=None, focus=""):
     return review
 
 
-def cmd_prepare_local(rev, focus=""):
+def cmd_prepare_local(rev, focus="", full=False):
     """Prepare a review of a revision in the repo the command runs in, with no PR, clone or graph.
 
     The reviewed change is heads(rev); its base is where the range's roots branch from. A read-only jj
@@ -1090,7 +1183,7 @@ def cmd_prepare_local(rev, focus=""):
         f.write(diff_text + "\n")
     review = {
         "mode": "local",
-        "only": list(LOCAL_REVIEWERS),
+        "only": None if full else list(LOCAL_REVIEWERS),
         "focus": focus.strip(),
         "pr": {
             "local": True, "url": "", "owner": name, "repo": name, "number": change,
@@ -1154,12 +1247,16 @@ def cmd_cleanup(rdir):
 def build_parser():
     p = argparse.ArgumentParser(prog="prctl.py")
     sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("stack")
+    s.add_argument("--pr", required=True, help="the top PR of the stack: https://github.com/<owner>/<repo>/pull/<n>")
     s = sub.add_parser("prepare")
-    s.add_argument("--pr", required=True, help="https://github.com/<owner>/<repo>/pull/<n>")
+    s.add_argument("--pr", required=True, action="append",
+                   help="https://github.com/<owner>/<repo>/pull/<n>; repeat for each PR of one stack")
     s.add_argument("--only", help="comma list of reviewers to run (generic, adversarial, decoherence); default all")
     s.add_argument("--focus", default="", help="what the user asked the reviewers to look at closely")
     s = sub.add_parser("prepare-local")
     s.add_argument("--rev", required=True, help="a jj revset naming the change, in the current repo")
+    s.add_argument("--full", action="store_true", help="run every lens reviewer, not just the quick pair")
     s.add_argument("--focus", default="", help="what the user asked the reviewers to look at closely")
     for name in ("agents", "coherence", "collect", "cleanup"):
         sub.add_parser(name).add_argument("--review", required=True, help="the review directory prepare printed")
@@ -1172,10 +1269,12 @@ def build_parser():
 def main(argv=None):
     a = build_parser().parse_args(argv)
     try:
-        if a.cmd == "prepare":
+        if a.cmd == "stack":
+            out = cmd_stack(a.pr)
+        elif a.cmd == "prepare":
             out = cmd_prepare(a.pr, parse_only(a.only), a.focus)
         elif a.cmd == "prepare-local":
-            out = cmd_prepare_local(a.rev, a.focus)
+            out = cmd_prepare_local(a.rev, a.focus, a.full)
         elif a.cmd == "agents":
             out = cmd_agents(a.review)
         elif a.cmd == "coherence":

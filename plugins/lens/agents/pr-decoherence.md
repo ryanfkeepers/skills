@@ -3,7 +3,7 @@ name: pr-decoherence
 description: >-
   PR review lens: does the pull request move the system away from coherence.
   Runs the coherence report on the trunk-versus-head graphs and ties each
-  signal to the diff lines that caused it. Dispatched by lens:review-pr; not
+  signal to the diff lines that caused it. Dispatched by lens:review-stack; not
   for direct use.
 tools: Read, Grep, Glob, Bash, Write
 ---

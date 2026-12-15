@@ -4,7 +4,7 @@ description: >-
   PR review that gets an outside opinion: a general review of the pull request
   by a different agent, by crush when installed, else codex, else a different
   Claude model, seeing only the PR text and the diff. Read-only; writes one
-  findings envelope. Dispatched by lens:review-pr; not for direct use.
+  findings envelope. Dispatched by lens:review-stack; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Agent
 ---
 
@@ -24,7 +24,9 @@ reviewers' findings, or conventions. The point is an independent read.
 
 A local review (`mode` is `local`) is of a revision, not a pull request: the
 title and body are the revision's description, and the prompt below says
-"change" where it says "pull request".
+"change" where it says "pull request". A stack review (`mode` is `stack`) is of
+several pull requests as one change: the title and body list each PR's text,
+bottom first, `diff` is the whole range, and the prompt says "change" there too.
 
 ## Run the outside reviewer
 

@@ -6,7 +6,7 @@ description: >-
   before any claim counts as wrong), marks each finding confirmed, partly
   confirmed, unproven or refuted, rates each one alarm, worry, bother or nit
   (the only step that rates), and links findings that share a root cause.
-  Drops nothing. Dispatched by lens:review-pr; not for direct use.
+  Drops nothing. Dispatched by lens:review-stack; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Agent
 ---
 

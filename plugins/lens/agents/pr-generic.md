@@ -3,7 +3,7 @@ name: pr-generic
 description: >-
   PR review: runs Claude Code's built-in code-review skill on a pull request,
   at high effort and read-only, and converts its output into a findings
-  envelope. Dispatched by lens:review-pr; not for direct use.
+  envelope. Dispatched by lens:review-stack; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Skill
 ---
 
@@ -20,11 +20,15 @@ to look at closely; usually empty).
 A local review (`mode` is `local`) is of a revision, not a pull request:
 `pr.url` is empty and `pr.title` and `pr.body` are the revision's description.
 
+A stack review (`mode` is `stack`) is of several pull requests as one change:
+`diff` holds the whole range, base to top head, and `pr.url` is only the top
+PR, whose own diff is a part of it.
+
 ## Run the review
 
 From `workspace.path`, invoke the `code-review` skill with args
-`high <pr.url>`. For a local review, `pr.url` is empty: use the `diff` path as
-the target at once.
+`high <pr.url>`. For a local or stack review, use the `diff` path as the target
+at once: `pr.url` is empty or covers only part of the change.
 - When `focus` is not empty, add it after the target as `Focus: <focus>`. It
   steers where the review looks hardest and never narrows what it may report.
 - Never pass `--comment`, `--fix`, `ultra`, `max` or `--post`. The skill must

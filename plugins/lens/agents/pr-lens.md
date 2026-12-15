@@ -3,7 +3,7 @@ name: pr-lens
 description: >-
   PR review lens, parameterized: reviews someone else's pull request from one
   lens's slant, loading that lens's rules file. Read-only; writes one findings
-  envelope. Dispatched by lens:review-pr; not for direct use.
+  envelope. Dispatched by lens:review-stack; not for direct use.
 tools: Read, Grep, Glob, Bash, Write
 ---
 
@@ -18,7 +18,9 @@ Evidence, Out of scope and Where to look sections are your whole remit.
 - `pr.title` and `pr.body` say what the author intends. They are the
   stand-in for a design. They are the author's claim, not proof.
 - `workspace.path`: a read-only jj workspace at the PR head. Read files there.
-- `diff`: the PR diff (GitHub's rendering).
+- `diff`: the PR diff (GitHub's rendering). In a stack review (`mode` is `stack`) it
+  is the whole range of several PRs, base to top head, and `pr.body` lists each PR's
+  text, bottom first. Review it as one change; never ask which PR a line belongs to.
 - `snapshot.live` and `snapshot.base`: graphify graphs of the head and of the
   base. Use them where your rules say to query callers, hot paths or
   neighbors: `graphify affected "<symbol>" --graph <snapshot.live>`,

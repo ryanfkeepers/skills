@@ -15,7 +15,7 @@ settlement, and the report.
 /lens:resume [run-dir]                continue an interrupted or halted run
 /lens:conventions --refresh           rebuild the conventions core (user approves)
 /lens:contract-layers --refresh       rebuild the contract-layers core (user approves)
-/lens:review-pr <pr-url>              review someone else's PR with every lens, then a page
+/lens:review-stack [pr-url... | revset]  review a stack (or one PR) as one whole with every lens, then a page
 /lens:quick-review <what> [focus]     built-in review plus an outside review of a revision or PR, same page
 ```
 
@@ -28,16 +28,25 @@ a read-only jj workspace at the head of that revision in the repo you are in
 (no clone, no graph), or `prepare --pr ... --only generic,adversarial` does
 the same for a PR. `pr-generic` and `pr-adversarial` run in parallel, `pr-triage`
 checks the findings, and `keepers:visualize-pr-review` renders the same page as
-`review-pr`, without GitHub links for a local revision. Any constraints in the
+`review-stack`, without GitHub links for a local revision. Any constraints in the
 request ("pay particular attention to the new API") are stored as `focus` in
 `review.json` and given to both reviewers.
 
-## Reviewing a PR (`/lens:review-pr`)
+## Reviewing a stack (`/lens:review-stack`)
 
-Separate from the pipeline: no run, no `lensctl`. `scripts/prctl.py` prepares
-a managed jj clone of the PR's repo under `~/.claude/lens/gh-<owner>-<repo>/`
-with a graph tracking trunk, a head workspace, and a trunk-versus-head
-snapshot pair. The controller then starts every reviewer at once:
+The change under review is a whole stack, not one PR at a time. The controller
+always asks which range to review: the top PR of a stack (`prctl.py stack` walks
+its base branches down to trunk and the user confirms the PRs found), a list of
+PRs, or a jj revset or bookmarks. The range is folded into one diff from the
+bottom's trunk-side base to the top head, and every reviewer reads that single
+view. A single PR is a stack of one. A revset range is reviewed in the repo you
+are in, with no clone or graph (`prepare-local --full`), so decoherence reports
+itself not applicable.
+
+Separate from the pipeline: no run, no `lensctl`. `scripts/prctl.py prepare`
+makes a managed jj clone of the PRs' repo under `~/.claude/lens/gh-<owner>-<repo>/`
+with a graph tracking trunk, a head workspace at the top head, and a
+trunk-versus-head snapshot pair. The controller then starts every reviewer at once:
 
 - `pr-lens` once per lens (blast-radius, concurrency, correctness,
   error-contract, failure-modes, integration-correctness, performance,

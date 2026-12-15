@@ -5,7 +5,7 @@ Usage:
   build.py --spec <spec.json> [--out-dir DIR] [--slug NAME] [--verify]
 
 Same shell as visualize-changes, visualize-design and visualize-bug (shared/viz-shell): same
-layout, settings, links, hotkeys and outputs. The spec is the output of review-pr's compose
+layout, settings, links, hotkeys and outputs. The spec is the output of review-stack's compose
 step. Two block types are its own: `roster` (every reviewer and how it ended, in the overview)
 and `findings` (one reviewer's findings as cards). Mermaid diagrams, design decisions and
 failure models are switched off; they do not fit a review. The `source` snippet of a finding

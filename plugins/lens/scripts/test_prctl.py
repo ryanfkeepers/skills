@@ -619,6 +619,15 @@ class ComposeTest(ReviewFixture):
         for line in spec["overview"]["summary"].splitlines():
             self.assertTrue(line)
 
+    def test_a_stack_review_says_so_in_its_title_and_eyebrow(self):
+        review = cores.read_json(os.path.join(self.rdir, "review.json"))
+        review["pr"]["stack"] = [{"number": 5}, {"number": 7}]
+        cores.write_json(os.path.join(self.rdir, "review.json"), review)
+        _, spec = self.compose()
+        self.assertEqual(spec["title"], "Stack Review")
+        self.assertEqual(spec["eyebrow"], "o/r · stack #5 to #7 · hhhhhhh · by al")
+        self.assertIn("o/r stack #5 to #7", spec["overview"]["summary"])
+
     def test_triage_verdicts_attach_and_bad_ones_are_ignored(self):
         self.triage({
             "security-1": {"reason": "reproduced", "also_found_by": ["correctness-1", "nope", "security-1"]},
@@ -825,6 +834,8 @@ class PrepareTest(unittest.TestCase):
         self.feat_id = self.rev(self.origin, "feat/x")
         self.urls = {"o": os.path.join(self.origin, ".git")}
         self.gh_calls = []
+        self.metas = {}
+        self.pr_list = []
         self.diff_reply = (1, "", "HTTP 406: diff too large")
         self.updates = []
         self.real = (cores.runner, cores.graphify_update, prctl.clone_url, os.environ.get("LENS_HOME"))
@@ -878,7 +889,9 @@ class PrepareTest(unittest.TestCase):
             return self.real_run(cmd, cwd=cwd, env=env)
         self.gh_calls.append(list(cmd))
         if cmd[1:3] == ["pr", "view"]:
-            return 0, json.dumps(self.current_meta), ""
+            return 0, json.dumps(self.metas.get(cmd[3], getattr(self, "current_meta", None))), ""
+        if cmd[1:3] == ["pr", "list"]:
+            return 0, json.dumps([p for p in self.pr_list if p["headRefName"] == cmd[cmd.index("--head") + 1]]), ""
         if cmd[1:3] == ["repo", "view"]:
             return 0, json.dumps({"defaultBranchRef": {"name": "main"}}), ""
         if cmd[1:3] == ["pr", "diff"]:
@@ -1007,6 +1020,101 @@ class PrepareTest(unittest.TestCase):
         self.assertIn("conventions", [a["key"] for a in prctl.agent_roster(review)])
 
 
+    def add_second_pr(self):
+        """feat/y on top of feat/x: PR 6 sits on PR 5's branch."""
+        self.write(self.origin, "b.go", "package b\n")
+        sh(self.origin, "jj", "commit", "-m", "more")
+        sh(self.origin, "jj", "bookmark", "create", "feat/y", "-r", "@-")
+        sh(self.origin, "jj", "git", "export")
+        self.top_id = self.rev(self.origin, "feat/y")
+        self.metas = {
+            "https://github.com/o/r/pull/5": self.meta(),
+            "https://github.com/o/r/pull/6": self.meta(
+                number=6, title="Add b.go", baseRefName="feat/x", headRefName="feat/y", headRefOid=self.top_id,
+                url="https://github.com/o/r/pull/6", additions=1, deletions=0, changedFiles=1, body="more why"),
+        }
+
+    def test_two_stacked_prs_are_one_review_of_the_whole_range(self):
+        self.add_second_pr()
+        review = prctl.cmd_prepare(["https://github.com/o/r/pull/6", "https://github.com/o/r/pull/5"])
+        pr = review["pr"]
+        self.assertEqual(review["mode"], "stack")
+        self.assertEqual((pr["head_sha"], pr["base_sha"]), (self.top_id, self.base_id))
+        self.assertEqual((pr["base"], pr["head"], pr["number"]), ("main", "feat/y", 6))
+        self.assertEqual([p["number"] for p in pr["stack"]], [5, 6])
+        self.assertTrue(review["dir"].endswith(f"prs/5to6-{self.top_id[:7]}"))
+        with open(review["diff"]) as f:
+            files = prctl.parse_diff(f.read())["new"]
+        self.assertEqual(sorted(files), ["a.go", "b.go", "sp ace.go"])
+        self.assertEqual((pr["files"], pr["additions"], pr["deletions"]), (3, 3, 0))
+        self.assertIn("## #5 Add B\nwhy", pr["body"])
+        self.assertIn("## #6 Add b.go\nmore why", pr["body"])
+        self.assertTrue(pr["title"].startswith("Stack of 2 PRs"))
+        self.assertEqual(self.gh_calls_for("diff"), [])
+
+    def gh_calls_for(self, sub):
+        return [c for c in self.gh_calls if c[1:3] == ["pr", sub]]
+
+    def test_prs_that_are_not_one_lineage_are_refused(self):
+        self.add_second_pr()
+        self.metas["https://github.com/o/r/pull/6"]["baseRefName"] = "main"
+        with self.assertRaises(prctl.PrError):
+            prctl.cmd_prepare(["https://github.com/o/r/pull/5", "https://github.com/o/r/pull/6"])
+
+    def test_prs_in_different_repos_or_listed_twice_are_refused(self):
+        with self.assertRaises(prctl.PrError):
+            prctl.cmd_prepare(["https://github.com/o/r/pull/5", "https://github.com/o/other/pull/6"])
+        with self.assertRaises(prctl.PrError):
+            prctl.cmd_prepare(["https://github.com/o/r/pull/5", "https://github.com/o/r/pull/5"])
+
+    def test_stack_walks_the_base_chain_to_trunk_and_lists_bottom_first(self):
+        self.add_second_pr()
+        self.pr_list = [{"number": 5, "url": "https://github.com/o/r/pull/5", "headRefName": "feat/x",
+                         "isCrossRepository": False}]
+        out = prctl.cmd_stack("https://github.com/o/r/pull/6")
+        self.assertEqual([p["number"] for p in out["prs"]], [5, 6])
+        self.assertEqual((out["owner"], out["repo"]), ("o", "r"))
+        self.assertEqual(out["prs"][0]["base"], "main")
+
+    def test_stack_of_a_lone_pr_is_that_pr_and_ignores_fork_prs_on_trunks_name(self):
+        self.metas = {"https://github.com/o/r/pull/5": self.meta()}
+        self.pr_list = [{"number": 9, "url": "https://github.com/o/r/pull/9", "headRefName": "main",
+                         "isCrossRepository": True}]
+        out = prctl.cmd_stack("https://github.com/o/r/pull/5")
+        self.assertEqual([p["number"] for p in out["prs"]], [5])
+
+    def test_stack_refuses_an_ambiguous_base(self):
+        self.add_second_pr()
+        self.pr_list = [{"number": n, "url": f"https://github.com/o/r/pull/{n}", "headRefName": "feat/x",
+                         "isCrossRepository": False} for n in (5, 8)]
+        with self.assertRaises(prctl.PrError):
+            prctl.cmd_stack("https://github.com/o/r/pull/6")
+
+
+class StackPureTest(unittest.TestCase):
+    @staticmethod
+    def m(number, base, head):
+        return {"number": number, "baseRefName": base, "headRefName": head}
+
+    def test_order_stack_puts_the_pr_on_trunk_first_whatever_the_input_order(self):
+        a, b, c = self.m(1, "main", "a"), self.m(2, "a", "b"), self.m(3, "b", "c")
+        self.assertEqual(prctl.order_stack([c, a, b]), [a, b, c])
+
+    def test_order_stack_refuses_forks_gaps_and_shared_heads(self):
+        a, b, c = self.m(1, "main", "a"), self.m(2, "a", "b"), self.m(3, "a", "c")
+        for bad in ([a, b, c], [a, self.m(3, "zzz", "c")], [a, self.m(2, "main", "a")],
+                    [self.m(1, "x", "a"), self.m(2, "a", "x")]):
+            with self.assertRaises(prctl.PrError):
+                prctl.order_stack(bad)
+
+    def test_a_stack_review_never_links_to_one_prs_files_view(self):
+        d = prctl.parse_diff(DIFF)
+        pr = dict(PR, stack=[{"number": 5}, {"number": 7}])
+        link = prctl.build_link(pr, "a.go", 2, None, "new", d)
+        self.assertEqual(link, f"https://github.com/o/r/blob/{HEAD}/a.go#L2")
+        self.assertEqual(prctl.pr_label(pr), "o/r stack #5 to #7")
+
+
 class RosterOnlyTest(unittest.TestCase):
     def test_only_keeps_just_the_named_reviewers_in_dispatch_order(self):
         review = {"plugin": "/p", "conventions": ["/c/code.md"], "only": ["adversarial", "generic"]}
@@ -1074,6 +1182,16 @@ class LocalPrepareTest(unittest.TestCase):
         review = prctl.cmd_prepare_local("@---..@-")
         self.assertEqual(review["pr"]["base_sha"], self.base_id)
         self.assertEqual(review["pr"]["files"], 2)
+
+    def test_full_runs_the_lens_reviewers_too_with_no_graph(self):
+        review = prctl.cmd_prepare_local("@-", full=True)
+        self.assertIsNone(review["only"])
+        keys = [a["key"] for a in prctl.agent_roster(review)]
+        self.assertIn("security", keys)
+        self.assertIn("generic", keys)
+        self.assertIsNone(review["snapshot"])
+        self.assertEqual([a["key"] for a in prctl.agent_roster(prctl.cmd_prepare_local("@-"))],
+                         ["generic", "adversarial"])
 
     def test_an_empty_revision_is_an_error_that_says_so(self):
         with self.assertRaises(prctl.PrError) as ctx:
