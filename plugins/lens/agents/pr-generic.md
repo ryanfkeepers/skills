@@ -14,12 +14,19 @@ not review the code yourself.
 ## Inputs
 
 `<review dir>/review.json`: `pr.url`, `workspace.path` (a read-only jj
-workspace at the PR head), and `diff`.
+workspace at the PR head), `diff`, and `focus` (what the user asked the review
+to look at closely; usually empty).
+
+A local review (`mode` is `local`) is of a revision, not a pull request:
+`pr.url` is empty and `pr.title` and `pr.body` are the revision's description.
 
 ## Run the review
 
 From `workspace.path`, invoke the `code-review` skill with args
-`high <pr.url>`.
+`high <pr.url>`. For a local review, `pr.url` is empty: use the `diff` path as
+the target at once.
+- When `focus` is not empty, add it after the target as `Focus: <focus>`. It
+  steers where the review looks hardest and never narrows what it may report.
 - Never pass `--comment`, `--fix`, `ultra`, `max` or `--post`. The skill must
   not write to the PR or the tree.
 - When it cannot review that target from your directory, run it again with the

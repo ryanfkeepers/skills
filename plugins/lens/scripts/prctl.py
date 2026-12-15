@@ -1,5 +1,8 @@
 """Plumbing for review-pr: review someone else's GitHub PR with the lens reviewers.
 
+quick-review reuses everything below with a restricted roster (`prepare --only`) or, for a revision with
+no PR, `prepare-local`, which reviews it in the repo it runs in and builds no clone or graph.
+
 The review-pr controller only coordinates. This script does everything that has
 a right answer: clones the PR's repo, keeps its graph current, makes a jj
 workspace at the PR head, lists the reviewers to dispatch, collects and checks
@@ -22,6 +25,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,6 +64,9 @@ OTHER_REVIEWERS = [
     ("generic", "Code review", "lens:pr-generic"),
     ("adversarial", "Outside review", "lens:pr-adversarial"),
 ]
+
+# a revision has no graph, so only the reviewers that need none can read it
+LOCAL_REVIEWERS = ("generic", "adversarial")
 
 PR_URL = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/(\d+)(?:[/?#].*)?$")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -474,10 +481,13 @@ def counts_of(findings):
 
 
 def agent_roster(review, check_rules=False):
-    """Reviewers in dispatch order: lens reviewers, conventions when a core is present, then the rest."""
+    """Reviewers in dispatch order: lens reviewers, conventions when a core is present, then the rest.
+
+    A review prepared with `only` runs just those of the rest: no lens reviewers, no conventions."""
+    only = review.get("only")
     rules_dir = os.path.join(review.get("plugin") or PLUGIN, "review-rules")
-    lenses = list(LENS_REVIEWERS)
-    if review.get("conventions"):
+    lenses = [] if only else list(LENS_REVIEWERS)
+    if review.get("conventions") and not only:
         lenses.append(CONVENTIONS)
     roster = []
     for key, title in lenses:
@@ -486,6 +496,8 @@ def agent_roster(review, check_rules=False):
             raise PrError(f"rules file for {key} is missing: {rules}")
         roster.append({"key": key, "title": title, "agent": "lens:pr-lens", "params": {"lens": key, "rules": rules}})
     for key, title, agent in OTHER_REVIEWERS:
+        if only and key not in only:
+            continue
         roster.append({"key": key, "title": title, "agent": agent, "params": {}})
     return roster
 
@@ -527,7 +539,12 @@ def locate(reader, review, diff, finding, hunks=None):
     out = dict(finding, line=line, location=location)
     if line_end:
         out["lineEnd"] = line_end
-    out["link"] = build_link(pr, path, line, line_end, side, diff)
+    if pr.get("local"):
+        link = None
+    else:
+        link = build_link(pr, path, line, line_end, side, diff)
+    if link:
+        out["link"] = link
     view = hunk_view(hunks or {}, path, line, line_end, side)
     if view is None and lines is not None:
         view = context_view(lines, line, line_end, side)
@@ -583,10 +600,17 @@ def cmd_collect(rdir):
 # ---- compose ---------------------------------------------------------------
 
 
+def pr_label(pr):
+    """What the review covers, as a short phrase: owner/repo#n for a PR, repo and change id for a local revision."""
+    if pr.get("local"):
+        return f"{pr['repo']} {pr['number']}"
+    return f"{pr['owner']}/{pr['repo']}#{pr['number']}"
+
+
 def overview_summary(pr, agents, findings, refuted=0):
     """At most four sentences, written from the counts alone."""
     head7 = pr["head_sha"][:7]
-    parts = [f"{plural(len(agents), 'reviewer')} covered {pr['owner']}/{pr['repo']}#{pr['number']} at {head7}."]
+    parts = [f"{plural(len(agents), 'reviewer')} covered {pr_label(pr)} at {head7}."]
     counts = counts_of(findings)
     if findings:
         line = (f"They reported {plural(len(findings), 'finding')}: {plural(counts['alarm'], 'alarm')}, "
@@ -731,11 +755,13 @@ def build_spec(review, collected, triage):
         tabs.append(tab)
     roster = [{"key": a["key"], "title": a["title"], "status": a["status"], "summary": a["summary"],
                "counts": a["counts"]} for a in agents]
+    local = bool(pr.get("local"))
     return {
-        "title": "PR Review",
-        "eyebrow": f"{pr['owner']}/{pr['repo']} #{pr['number']} · {pr['head_sha'][:7]} · by {pr['author']}",
+        "title": "Quick Review" if local else "PR Review",
+        "eyebrow": (f"{pr['repo']} · {pr['number']} · {pr['head_sha'][:7]} · by {pr['author']}" if local else
+                    f"{pr['owner']}/{pr['repo']} #{pr['number']} · {pr['head_sha'][:7]} · by {pr['author']}"),
         "pr": {k: pr.get(k) for k in ("title", "url", "number", "author", "base", "head", "head_sha",
-                                      "files", "additions", "deletions")},
+                                      "files", "additions", "deletions") if pr.get(k) is not None},
         "overview": {
             "summary": overview_summary(pr, agents, findings, refuted),
             "blocks": [{"type": "roster", "agents": roster}],
@@ -927,7 +953,17 @@ def pr_diff(url, clone, base_commit, head_commit):
     return cores.jj(clone, "diff", "--git", "--from", base_commit, "--to", head_commit) + "\n"
 
 
-def cmd_prepare(url):
+def parse_only(raw):
+    """The reviewers a restricted review runs, from a comma list, or None for all of them."""
+    keys = list(dict.fromkeys(k.strip() for k in (raw or "").split(",") if k.strip()))
+    known = [k for k, _, _ in OTHER_REVIEWERS]
+    bad = [k for k in keys if k not in known]
+    if bad:
+        raise PrError(f"--only takes reviewers from {', '.join(known)}; not {', '.join(bad)}")
+    return keys or None
+
+
+def cmd_prepare(url, only=None, focus=""):
     owner, repo, number = parse_pr_url(url)
     slug = slug_of(owner, repo)
     home = lens_home()
@@ -974,15 +1010,21 @@ def cmd_prepare(url):
     # graphify cannot build a graph for a repo with no code it reads (docs-only, an unsupported
     # language); the review goes on without one rather than failing
     graph_error = None
-    try:
-        snap, core_commit = build_snapshots(clone, home, slug, rdir, ws_path, base_commit, ws_name + "-base")
-    except cores.CoreError as e:
-        if "graphify" not in str(e):
-            raise
-        shutil.rmtree(os.path.join(rdir, "snapshot"), ignore_errors=True)
-        snap, core_commit, graph_error = None, None, str(e)
+    if only and "decoherence" not in only:
+        snap, core_commit, graph_error = None, None, "not built: none of the reviewers in this review reads a graph"
+    else:
+        try:
+            snap, core_commit = build_snapshots(clone, home, slug, rdir, ws_path, base_commit, ws_name + "-base")
+        except cores.CoreError as e:
+            if "graphify" not in str(e):
+                raise
+            shutil.rmtree(os.path.join(rdir, "snapshot"), ignore_errors=True)
+            snap, core_commit, graph_error = None, None, str(e)
     changed = sorted(set(diff["new"]) | set(diff["old"]) | diff["deleted"])
     review = {
+        "mode": "pr",
+        "only": only,
+        "focus": focus.strip(),
         "pr": {
             "url": meta.get("url") or url, "owner": owner, "repo": repo, "number": number,
             "title": meta.get("title") or "", "author": (meta.get("author") or {}).get("login") or "unknown",
@@ -1010,6 +1052,64 @@ def cmd_prepare(url):
     }
     if reported:
         review["pr"]["head_reported"] = reported
+    cores.write_json(os.path.join(rdir, "review.json"), review)
+    return review
+
+
+def cmd_prepare_local(rev, focus=""):
+    """Prepare a review of a revision in the repo the command runs in, with no PR, clone or graph.
+
+    The reviewed change is heads(rev); its base is where the range's roots branch from. A read-only jj
+    workspace at the head gives the reviewers a tree to read, and cleanup forgets it again."""
+    repo = os.path.realpath(cores.must(["jj", "--no-pager", "root"]))
+    name = os.path.basename(repo)
+    slug = "local-" + re.sub(r"[^a-z0-9_-]", "-", name.lower()) + "-" + hashlib.sha256(repo.encode()).hexdigest()[:6]
+    head = cores.commit_of(repo, f"heads({rev})")
+    base = cores.commit_of(repo, f"fork_point(roots({rev})-)")
+    diff_text = cores.jj(repo, "diff", "--git", "--from", base, "--to", head)
+    if not diff_text.strip():
+        raise PrError(f"{rev!r} has no changes to review: it is empty (name a revision that carries the change)")
+    diff = parse_diff(diff_text + "\n")
+
+    def show(template):
+        return cores.jj(repo, "log", "--no-graph", "-r", head, "-T", template)
+
+    description = show("description").strip()
+    change = show("change_id.shortest(8)")
+    repo_home = cores.repo_home(lens_home(), slug)
+    reviews = os.path.join(repo_home, "reviews")
+    os.makedirs(reviews, exist_ok=True)
+    # each review of a head is its own directory, so an earlier run's findings are never read as this one's
+    rdir = tempfile.mkdtemp(prefix=f"{head[:7]}-", dir=reviews)
+    os.makedirs(os.path.join(rdir, "findings"))
+    ws_path = os.path.join(rdir, "workspace")
+    ws_name = f"quick-{os.path.basename(rdir)}"
+    add_workspace(repo, ws_name, head, ws_path)
+    diff_path = os.path.join(rdir, "diff.patch")
+    with open(diff_path, "w") as f:
+        f.write(diff_text + "\n")
+    review = {
+        "mode": "local",
+        "only": list(LOCAL_REVIEWERS),
+        "focus": focus.strip(),
+        "pr": {
+            "local": True, "url": "", "owner": name, "repo": name, "number": change,
+            "title": (description.splitlines() or ["(no description)"])[0], "author": show("author.name()") or "unknown",
+            "body": description, "state": "", "base": base[:7], "head": rev, "head_sha": head, "base_sha": base,
+            "files": len(set(diff["new"]) | set(diff["old"]) | diff["deleted"]), "additions": None, "deletions": None,
+        },
+        "dir": rdir,
+        "repo": repo,
+        "repo_home": repo_home,
+        "slug": slug,
+        "workspace": {"path": ws_path, "name": ws_name},
+        "diff": diff_path,
+        "snapshot": None,
+        "graph_error": "not built: a local revision review reads no graph",
+        "conventions": [],
+        "findings_dir": os.path.join(rdir, "findings"),
+        "plugin": PLUGIN,
+    }
     cores.write_json(os.path.join(rdir, "review.json"), review)
     return review
 
@@ -1054,7 +1154,13 @@ def cmd_cleanup(rdir):
 def build_parser():
     p = argparse.ArgumentParser(prog="prctl.py")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("prepare").add_argument("--pr", required=True, help="https://github.com/<owner>/<repo>/pull/<n>")
+    s = sub.add_parser("prepare")
+    s.add_argument("--pr", required=True, help="https://github.com/<owner>/<repo>/pull/<n>")
+    s.add_argument("--only", help="comma list of reviewers to run (generic, adversarial, decoherence); default all")
+    s.add_argument("--focus", default="", help="what the user asked the reviewers to look at closely")
+    s = sub.add_parser("prepare-local")
+    s.add_argument("--rev", required=True, help="a jj revset naming the change, in the current repo")
+    s.add_argument("--focus", default="", help="what the user asked the reviewers to look at closely")
     for name in ("agents", "coherence", "collect", "cleanup"):
         sub.add_parser(name).add_argument("--review", required=True, help="the review directory prepare printed")
     s = sub.add_parser("compose")
@@ -1067,7 +1173,9 @@ def main(argv=None):
     a = build_parser().parse_args(argv)
     try:
         if a.cmd == "prepare":
-            out = cmd_prepare(a.pr)
+            out = cmd_prepare(a.pr, parse_only(a.only), a.focus)
+        elif a.cmd == "prepare-local":
+            out = cmd_prepare_local(a.rev, a.focus)
         elif a.cmd == "agents":
             out = cmd_agents(a.review)
         elif a.cmd == "coherence":

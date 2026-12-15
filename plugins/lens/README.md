@@ -16,7 +16,21 @@ settlement, and the report.
 /lens:conventions --refresh           rebuild the conventions core (user approves)
 /lens:contract-layers --refresh       rebuild the contract-layers core (user approves)
 /lens:review-pr <pr-url>              review someone else's PR with every lens, then a page
+/lens:quick-review <what> [focus]     built-in review plus an outside review of a revision or PR, same page
 ```
+
+## Quick review (`/lens:quick-review`)
+
+Two reviewers instead of a dozen, for a change that is not a PR yet. The
+controller runs `keepers:load` on the target ("current revision", a change id,
+a revset, a PR URL) to settle what it is, then `prctl.py prepare-local` makes
+a read-only jj workspace at the head of that revision in the repo you are in
+(no clone, no graph), or `prepare --pr ... --only generic,adversarial` does
+the same for a PR. `pr-generic` and `pr-adversarial` run in parallel, `pr-triage`
+checks the findings, and `keepers:visualize-pr-review` renders the same page as
+`review-pr`, without GitHub links for a local revision. Any constraints in the
+request ("pay particular attention to the new API") are stored as `focus` in
+`review.json` and given to both reviewers.
 
 ## Reviewing a PR (`/lens:review-pr`)
 

@@ -1007,6 +1007,130 @@ class PrepareTest(unittest.TestCase):
         self.assertIn("conventions", [a["key"] for a in prctl.agent_roster(review)])
 
 
+class RosterOnlyTest(unittest.TestCase):
+    def test_only_keeps_just_the_named_reviewers_in_dispatch_order(self):
+        review = {"plugin": "/p", "conventions": ["/c/code.md"], "only": ["adversarial", "generic"]}
+        roster = prctl.agent_roster(review, check_rules=True)
+        self.assertEqual([(a["key"], a["agent"]) for a in roster],
+                         [("generic", "lens:pr-generic"), ("adversarial", "lens:pr-adversarial")])
+
+    def test_parse_only_rejects_unknown_reviewers_and_treats_blank_as_all(self):
+        self.assertEqual(prctl.parse_only("generic, adversarial,generic"), ["generic", "adversarial"])
+        self.assertIsNone(prctl.parse_only(""))
+        self.assertIsNone(prctl.parse_only(None))
+        with self.assertRaises(prctl.PrError):
+            prctl.parse_only("generic,security")
+
+
+@unittest.skipUnless(HAS_JJ, "jj not installed")
+class LocalPrepareTest(unittest.TestCase):
+    """prepare-local against a real jj repo, which is the current directory."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = os.path.realpath(self.tmp.name)
+        self.home = os.path.join(root, "home")
+        self.repo = os.path.join(root, "my repo")
+        PrepareTest.make_repo(self.repo)
+        PrepareTest.write(self.repo, "a.go", "package a\nfunc A() {}\n")
+        sh(self.repo, "jj", "commit", "-m", "base")
+        PrepareTest.write(self.repo, "a.go", "package a\nfunc A() {}\nfunc B() {}\n")
+        sh(self.repo, "jj", "commit", "-m", "Add B\n\nWhy B exists.")
+        self.feat_id = PrepareTest.rev(self.repo, "@-")
+        self.base_id = PrepareTest.rev(self.repo, "@--")
+        self.prev = (os.getcwd(), os.environ.get("LENS_HOME"))
+        os.chdir(self.repo)
+        os.environ["LENS_HOME"] = self.home
+        self.addCleanup(self.restore)
+
+    def restore(self):
+        cwd, home = self.prev
+        os.chdir(cwd)
+        if home is None:
+            os.environ.pop("LENS_HOME", None)
+        else:
+            os.environ["LENS_HOME"] = home
+
+    def test_a_revision_gets_a_workspace_diff_and_no_graph(self):
+        review = prctl.cmd_prepare_local("@-", focus="  the new B func ")
+        pr = review["pr"]
+        self.assertEqual((pr["head_sha"], pr["base_sha"]), (self.feat_id, self.base_id))
+        self.assertEqual((pr["title"], pr["body"], pr["repo"], pr["local"]), ("Add B", "Add B\n\nWhy B exists.", "my repo", True))
+        self.assertEqual(review["focus"], "the new B func")
+        self.assertEqual(review["only"], ["generic", "adversarial"])
+        self.assertIsNone(review["snapshot"])
+        self.assertTrue(review["slug"].startswith("local-my-repo-"))
+        with open(os.path.join(review["workspace"]["path"], "a.go")) as f:
+            self.assertEqual(f.read().count("func B"), 1)
+        with open(review["diff"]) as f:
+            self.assertIn("+func B() {}", f.read())
+        self.assertEqual(cores.read_json(os.path.join(review["dir"], "review.json")), review)
+        self.assertEqual([a["key"] for a in prctl.agent_roster(review)], ["generic", "adversarial"])
+
+    def test_a_range_is_reviewed_from_where_it_branches(self):
+        PrepareTest.write(self.repo, "b.go", "package a\n")
+        sh(self.repo, "jj", "commit", "-m", "Add b.go")
+        review = prctl.cmd_prepare_local("@---..@-")
+        self.assertEqual(review["pr"]["base_sha"], self.base_id)
+        self.assertEqual(review["pr"]["files"], 2)
+
+    def test_an_empty_revision_is_an_error_that_says_so(self):
+        with self.assertRaises(prctl.PrError) as ctx:
+            prctl.cmd_prepare_local("@")
+        self.assertIn("no changes to review", str(ctx.exception))
+
+    def test_two_reviews_of_one_head_do_not_share_a_directory(self):
+        first = prctl.cmd_prepare_local("@-")
+        second = prctl.cmd_prepare_local("@-")
+        self.assertNotEqual(first["dir"], second["dir"])
+        self.assertNotEqual(first["workspace"]["name"], second["workspace"]["name"])
+        self.assertTrue(os.path.isdir(first["workspace"]["path"]))
+        self.assertTrue(os.path.isdir(second["workspace"]["path"]))
+
+    def test_collect_and_compose_give_a_page_spec_with_no_links(self):
+        review = prctl.cmd_prepare_local("@-")
+        with open(os.path.join(review["findings_dir"], "generic.json"), "w") as f:
+            json.dump({"agent": "generic", "status": "done", "summary": "1 issue", "findings": [
+                {"source": "func B() {}", "sourcefile": "a.go", "line": 3, "comment": "No body.", "why": "Empty body"}]}, f)
+        with open(os.path.join(review["findings_dir"], "adversarial.json"), "w") as f:
+            json.dump({"agent": "adversarial", "status": "done", "summary": "crush: none", "findings": []}, f)
+        out = prctl.cmd_collect(review["dir"])
+        self.assertEqual((out["agents"], out["findings"], out["failed"]), (2, 1, []))
+        collected = cores.read_json(os.path.join(review["dir"], "collected.json"))
+        found = collected["findings"][0]
+        self.assertNotIn("link", found)
+        self.assertEqual(found["location"], "verified")
+        self.assertTrue(found["hunk"]["in_diff"])
+        spec_path = os.path.join(prctl.SPEC_BASE, "visualize-pr-review", "quick-review-test.json")
+        self.addCleanup(lambda: os.path.exists(spec_path) and os.remove(spec_path))
+        composed = prctl.cmd_compose(review["dir"], spec_path)
+        spec = cores.read_json(spec_path)
+        self.assertEqual(composed["roster"], 2)
+        self.assertEqual(spec["title"], "Quick Review")
+        self.assertIn("my repo", spec["eyebrow"])
+        self.assertEqual(spec["pr"]["url"], "")
+        self.assertEqual(spec["pr"]["title"], "Add B")
+        self.assertNotIn("additions", spec["pr"])
+        self.assertIn("covered my repo", spec["overview"]["summary"])
+
+    def test_cleanup_forgets_the_workspace_in_the_users_repo_and_keeps_the_review(self):
+        review = prctl.cmd_prepare_local("@-")
+        self.assertIn(review["workspace"]["name"], out_of(self.repo, "jj", "--no-pager", "workspace", "list"))
+        out = prctl.cmd_cleanup(review["dir"])
+        self.assertTrue(out["workspace_forgotten"])
+        self.assertFalse(os.path.exists(review["workspace"]["path"]))
+        self.assertNotIn(review["workspace"]["name"], out_of(self.repo, "jj", "--no-pager", "workspace", "list"))
+        self.assertTrue(os.path.isfile(os.path.join(review["dir"], "review.json")))
+
+    def test_the_cli_prints_the_review(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = prctl.main(["prepare-local", "--rev", "@-", "--focus", "api"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(buf.getvalue())["focus"], "api")
+
+
 class CliTest(unittest.TestCase):
     def run_main(self, *argv):
         buf = io.StringIO()
