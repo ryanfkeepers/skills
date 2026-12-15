@@ -991,30 +991,41 @@ def order_stack(metas):
 
 
 def cmd_stack(url):
-    """The open PRs under a PR, found by following each base branch to the PR that has it as its head.
+    """The open PRs of the stack a PR is in, below it and above it.
 
-    Bottom first, top PR last. The walk stops where a base branch is no open PR's head: that is trunk."""
+    Below: follow each base branch to the PR that has it as its head, until a base branch is no open PR's
+    head (trunk). Above: follow each head branch to the PR that has it as its base, until none does.
+    Bottom first, top PR last; `given` is the PR the url named."""
     owner, repo, number = parse_pr_url(url)
     meta = fetch_meta(url, number)
-    chain, seen = [meta], {number}
-    while True:
-        base = meta["baseRefName"]
-        found = gh_json(["gh", "pr", "list", "--repo", f"{owner}/{repo}", "--state", "open", "--head", base,
-                         "--json", "number,url,headRefName,isCrossRepository", "--limit", "10"])
-        found = [p for p in found if p.get("headRefName") == base and not p.get("isCrossRepository")
+    repo_slug = f"{owner}/{repo}"
+
+    def neighbour(flag, branch, seen, side):
+        found = gh_json(["gh", "pr", "list", "--repo", repo_slug, "--state", "open", flag, branch,
+                         "--json", "number,url,headRefName,baseRefName,isCrossRepository", "--limit", "10"])
+        key = "headRefName" if flag == "--head" else "baseRefName"
+        found = [p for p in found if p.get(key) == branch and not p.get("isCrossRepository")
                  and p.get("number") not in seen]
-        if not found:
-            break
         if len(found) > 1:
             numbers = ", ".join(f"#{p['number']}" for p in found)
-            raise PrError(f"{numbers} are all open PRs with head branch {base}: name the stack's PRs explicitly")
-        if len(chain) >= MAX_STACK:
-            raise PrError(f"the stack under {url} is more than {MAX_STACK} PRs deep: name the PRs explicitly")
-        meta = fetch_meta(found[0]["url"], found[0]["number"])
-        chain.append(meta)
-        seen.add(meta["number"])
-    chain.reverse()
-    return {"owner": owner, "repo": repo, "prs": [
+            raise PrError(f"{numbers} are all open PRs {side} branch {branch}: name the stack's PRs explicitly")
+        if found and len(seen) >= MAX_STACK:
+            raise PrError(f"the stack around {url} is more than {MAX_STACK} PRs deep: name the PRs explicitly")
+        return fetch_meta(found[0]["url"], found[0]["number"]) if found else None
+
+    seen = {number}
+    below, cur = [], meta
+    while (nxt := neighbour("--head", cur["baseRefName"], seen, "with head")) is not None:
+        below.append(nxt)
+        seen.add(nxt["number"])
+        cur = nxt
+    above, cur = [], meta
+    while (nxt := neighbour("--base", cur["headRefName"], seen, "on")) is not None:
+        above.append(nxt)
+        seen.add(nxt["number"])
+        cur = nxt
+    chain = below[::-1] + [meta] + above
+    return {"owner": owner, "repo": repo, "given": number, "prs": [
         {"number": m["number"], "url": m.get("url") or "", "title": m.get("title") or "",
          "author": (m.get("author") or {}).get("login") or "unknown", "base": m["baseRefName"],
          "head": m["headRefName"], "state": m.get("state") or ""} for m in chain]}
@@ -1248,7 +1259,7 @@ def build_parser():
     p = argparse.ArgumentParser(prog="prctl.py")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("stack")
-    s.add_argument("--pr", required=True, help="the top PR of the stack: https://github.com/<owner>/<repo>/pull/<n>")
+    s.add_argument("--pr", required=True, help="any PR of the stack: https://github.com/<owner>/<repo>/pull/<n>")
     s = sub.add_parser("prepare")
     s.add_argument("--pr", required=True, action="append",
                    help="https://github.com/<owner>/<repo>/pull/<n>; repeat for each PR of one stack")

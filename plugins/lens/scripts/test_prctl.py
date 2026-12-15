@@ -891,7 +891,9 @@ class PrepareTest(unittest.TestCase):
         if cmd[1:3] == ["pr", "view"]:
             return 0, json.dumps(self.metas.get(cmd[3], getattr(self, "current_meta", None))), ""
         if cmd[1:3] == ["pr", "list"]:
-            return 0, json.dumps([p for p in self.pr_list if p["headRefName"] == cmd[cmd.index("--head") + 1]]), ""
+            flag = "--head" if "--head" in cmd else "--base"
+            key = "headRefName" if flag == "--head" else "baseRefName"
+            return 0, json.dumps([p for p in self.pr_list if p.get(key) == cmd[cmd.index(flag) + 1]]), ""
         if cmd[1:3] == ["repo", "view"]:
             return 0, json.dumps({"defaultBranchRef": {"name": "main"}}), ""
         if cmd[1:3] == ["pr", "diff"]:
@@ -1075,6 +1077,32 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual([p["number"] for p in out["prs"]], [5, 6])
         self.assertEqual((out["owner"], out["repo"]), ("o", "r"))
         self.assertEqual(out["prs"][0]["base"], "main")
+
+    def test_stack_from_the_bottom_pr_walks_up_to_the_top_and_names_the_given_pr(self):
+        self.add_second_pr()
+        self.pr_list = [{"number": 6, "url": "https://github.com/o/r/pull/6", "headRefName": "feat/y",
+                         "baseRefName": "feat/x", "isCrossRepository": False}]
+        out = prctl.cmd_stack("https://github.com/o/r/pull/5")
+        self.assertEqual([p["number"] for p in out["prs"]], [5, 6])
+        self.assertEqual(out["given"], 5)
+
+    def test_stack_from_a_middle_pr_returns_both_sides(self):
+        self.add_second_pr()
+        self.metas["https://github.com/o/r/pull/7"] = self.meta(number=7, baseRefName="feat/y", headRefName="feat/z", url="https://github.com/o/r/pull/7")
+        self.pr_list = [
+            {"number": 5, "url": "https://github.com/o/r/pull/5", "headRefName": "feat/x",
+             "baseRefName": "main", "isCrossRepository": False},
+            {"number": 7, "url": "https://github.com/o/r/pull/7", "headRefName": "feat/z",
+             "baseRefName": "feat/y", "isCrossRepository": False}]
+        out = prctl.cmd_stack("https://github.com/o/r/pull/6")
+        self.assertEqual([p["number"] for p in out["prs"]], [5, 6, 7])
+
+    def test_stack_refuses_two_prs_on_top_of_one(self):
+        self.add_second_pr()
+        self.pr_list = [{"number": n, "url": f"https://github.com/o/r/pull/{n}", "headRefName": f"feat/{n}",
+                         "baseRefName": "feat/y", "isCrossRepository": False} for n in (7, 8)]
+        with self.assertRaises(prctl.PrError):
+            prctl.cmd_stack("https://github.com/o/r/pull/6")
 
     def test_stack_of_a_lone_pr_is_that_pr_and_ignores_fork_prs_on_trunks_name(self):
         self.metas = {"https://github.com/o/r/pull/5": self.meta()}
