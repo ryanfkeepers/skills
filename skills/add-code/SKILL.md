@@ -1,6 +1,6 @@
 ---
 name: add-code
-description: Orchestrate plan-driven code implementation via sub-agents, with unit tests but no integration/E2E tests. Parent coordinates and adversarially verifies; sub-agents implement. Default skill for adding code to a project unless /make-it-so is explicitly invoked.
+description: Orchestrate plan-driven code implementation via sub-agents, with unit tests but no integration/E2E tests. Parent coordinates and adversarially verifies; sub-agents implement. Default skill for adding code to a project.
 model: sonnet
 ---
 
@@ -10,8 +10,7 @@ Coordinate code implementation through isolated sub-agents. Parent is coordinato
 adversarial verifier. Sub-agents do the work. Everything lands in a single jj working-copy
 revision — no commits, no admin tasks.
 
-Default skill for adding code. Use `/make-it-so` instead when integration and E2E tests
-must be written as part of the implementation cycle.
+Default skill for adding code.
 
 ## Pre-flight checks
 
@@ -61,7 +60,7 @@ Phase 4. Max 3 iterations. After 3 failures, surface punch list to user, stop.
 
 ## What this skill does NOT do
 
-- Write integration or E2E tests (use `/make-it-so` for that)
+- Write integration or E2E tests
 - Split the revision into multiple commits
 - Create PRs or bookmarks
 

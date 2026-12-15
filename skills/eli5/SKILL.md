@@ -12,7 +12,7 @@ model: haiku
 # ELI5
 
 Optimizes for speed and accuracy over depth. Give answer, give links,
-stop. Not a back-and-forth exploration -- that's `teach-me`'s job.
+stop. Not a back-and-forth exploration.
 
 Never write, edit, or propose code changes. `/eli5` invocation never
 signals codebase modification, regardless of phrasing or what answer

@@ -2,8 +2,6 @@
 
 Personal Claude Code skills distributed as a plugin (`keepers`).
 
-Adding a new skill: see the `add-skill` skill.
-
 ## Installation
 
 Run these as two separate commands:
