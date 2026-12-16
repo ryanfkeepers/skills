@@ -1,0 +1,8 @@
+{
+  "name": "kprs-swe",
+  "description": "Software-engineering workflow skills: planning, implementation, PR stacks, review comments, tickets",
+  "version": "0.1.0",
+  "author": {
+    "name": "keepers"
+  }
+}

@@ -35,7 +35,7 @@ create bookmarks, push, and open PRs. It is not approval to skip a gate
   from it; Steps 2, 4, 5 and 10 reuse it.
 
 With no material, the first skill that needs a goal (`diagnose` or
-`keepers:plan-goal`) asks for one.
+`kprs-swe:plan-goal`) asks for one.
 
 ## Flow
 
@@ -65,14 +65,14 @@ diagnosis and ask again. Do not start Step 2 until approved.
 
 ### 2. Plan
 
-Invoke `keepers:plan-goal` with the goal statement as its Phase 0 answer. It
+Invoke `kprs-swe:plan-goal` with the goal statement as its Phase 0 answer. It
 asks its own questions and writes the plan document.
 
 ### 3. Gate — go ahead, then implement
 
-`keepers:plan-goal` ends by waiting for the user to direct implementation. That
+`kprs-swe:plan-goal` ends by waiting for the user to direct implementation. That
 direction is the go-ahead. Silence is not a go-ahead. Once given,
-invoke `keepers:add-code` with the plan.
+invoke `kprs-swe:add-code` with the plan.
 
 ### 4. Self review
 
@@ -110,7 +110,7 @@ personal standards.
 
 ### 7. Comments
 
-Invoke `keepers:fix-comments`.
+Invoke `kprs-swe:fix-comments`.
 
 ### 8. Gate — vibediff
 
@@ -147,7 +147,7 @@ knows the code moved after their review.
 
 1. Split only when the change holds more than one separable logical
    change or is too large for one reviewable PR. Then invoke
-   `keepers:split-rev` in `auto` mode with `no-desc`. Otherwise leave
+   `kprs-swe:split-rev` in `auto` mode with `no-desc`. Otherwise leave
    it as one revision.
 2. For each revision in `trunk()..@`, oldest first: `jj edit <rev>`,
    then dispatch the `keepers:describe-revision` agent with the goal statement and
@@ -156,7 +156,7 @@ knows the code moved after their review.
 
 ### 11. Push
 
-Invoke `keepers:push-pr-stack` with `revisions` set to the earliest and
+Invoke `kprs-swe:push-pr-stack` with `revisions` set to the earliest and
 latest change ids, and `ticket` when the material names one. It asks for
 whatever else it needs, and that pause is its own. Decline its Step 10
 offer to schedule a readiness check, because Step 12 covers the wait.
@@ -168,7 +168,7 @@ Keep the PR URLs it reports, oldest first.
    nothing else until its completion notice arrives. Automated reviewers
    need that time to comment.
 2. For each PR, oldest first: `jj edit <bookmark>`, then invoke
-   `keepers:address-pr-review-comments` with the PR URL and mode `auto`. It
+   `kprs-swe:address-pr-review-comments` with the PR URL and mode `auto`. It
    stages its fix revision on the PR tip, which rebases the PRs above it.
 3. After the last PR, push every stack bookmark that moved:
    `jj git push --bookmark <name>` for each.

@@ -70,9 +70,11 @@ the PR agents both load it, so the two cannot drift.
 
 ## Requirements
 
-- The `keepers` plugin. Lenses call `assert-green`, `adversarial-validator`,
-  `run-pseudolinter`, `split-rev`, `push-pr-stack`, `make-human-ticket`,
-  `address-pr-review-comments`.
+- The `keepers` plugin. Lenses call the `assert-green`, `adversarial-validator`,
+  and `run-pseudolinter` agents.
+- The `kprs-swe` plugin. Lenses call `split-rev`, `push-pr-stack`,
+  `make-human-ticket`, `address-pr-review-comments`, `evaluate-pr-stack`,
+  and `service-quality-analysis`.
 - The `visualize` plugin. Lenses call `visualize:design`, `visualize:changes`,
   and `visualize:pr-review`.
 - `jj`, `graphify`, `gh`, and `vibediff` on PATH.

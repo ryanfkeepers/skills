@@ -172,12 +172,12 @@ def report(base_path, live_path):
 
 
 def find_build_data():
-    """keepers' service-quality-analysis build_data.py: env override, this repo, then the plugin cache."""
+    """kprs-swe's service-quality-analysis build_data.py: env override, this repo, then the plugin cache."""
     env = os.environ.get("LENS_SQA_BUILD_DATA")
     if env and os.path.exists(env):
         return env
     here = os.path.dirname(os.path.abspath(__file__))
-    local = os.path.join(here, "..", "..", "..", "skills", "service-quality-analysis", "scripts", "build_data.py")
+    local = os.path.join(here, "..", "..", "kprs-swe", "skills", "service-quality-analysis", "scripts", "build_data.py")
     if os.path.exists(local):
         return os.path.realpath(local)
     cache = os.path.join(os.path.expanduser("~"), ".claude", "plugins")

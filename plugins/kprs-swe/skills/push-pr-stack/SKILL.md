@@ -40,7 +40,7 @@ jj log -r 'trunk()..@' --no-pager -T 'change_id.short() ++ "\n"'
 - **If `revisions` was supplied:** use it. No selection step.
 - **If exactly one revision:** auto-select it. No confirmation ask —
   go straight to Step 2.
-- **Otherwise:** invoke `keepers:select-revs`. Don't proceed until user
+- **Otherwise:** invoke `kprs-swe:select-revs`. Don't proceed until user
   confirms selection and you have the change IDs to work with.
 
 ## Script
@@ -175,13 +175,13 @@ Print a table of all PRs, with Step 7's `action`:
 
 ## Step 10 — Delayed readiness check
 
-Offer to score the stack in 10 minutes with `keepers:evaluate-pr-stack`,
+Offer to score the stack in 10 minutes with `kprs-swe:evaluate-pr-stack`,
 giving it the first PR URL from Step 7. The delay gives automated
 reviewers time to comment.
 
 - **`manual`:** ask once: "⚠️ Check this stack with evaluate-pr-stack in
   10 minutes?" On yes, schedule it with `CronCreate` as a one-shot, 10
-  minutes out, with the prompt `/keepers:evaluate-pr-stack <first-pr-url>`.
+  minutes out, with the prompt `/kprs-swe:evaluate-pr-stack <first-pr-url>`.
   On no, stop.
 - **`auto`:** the caller's go-ahead already covers it, so accept without
   asking. Don't schedule it: add

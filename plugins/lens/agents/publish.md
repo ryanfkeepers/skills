@@ -2,7 +2,7 @@
 name: publish
 description: >-
   Lens that pushes the described stack and opens stacked PRs with
-  keepers:push-pr-stack in auto mode, with every input supplied. No gate:
+  kprs-swe:push-pr-stack in auto mode, with every input supplied. No gate:
   starting the lens run is the user's go-ahead for PRs. Dispatched by
   lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Skill
@@ -27,7 +27,7 @@ go-ahead to open PRs, so you don't stop to ask.
 
 ## Do
 
-From `workspace.path`, invoke `keepers:push-pr-stack` with:
+From `workspace.path`, invoke `kprs-swe:push-pr-stack` with:
 - `mode: auto`
 - `revisions`: the first and last `change_id` in `stack.json`
 - `base`: from above

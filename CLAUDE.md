@@ -17,7 +17,7 @@ Skills are namespaced: `/keepers:skill-name`
 
 ## Publishing
 
-`pushskills "message"` pushes main, then updates the `keepers`, `lens`, and `visualize` plugins.
+`pushskills "message"` pushes main, then updates the `keepers`, `lens`, `visualize`, and `kprs-swe` plugins.
 
 ## Local testing
 

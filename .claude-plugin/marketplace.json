@@ -21,6 +21,11 @@
       "name": "visualize",
       "source": "./plugins/visualize",
       "description": "Tabbed HTML pages that explain a change, a proposed design, a bug, or a PR review"
+    },
+    {
+      "name": "kprs-swe",
+      "source": "./plugins/kprs-swe",
+      "description": "Software-engineering workflow skills: planning, implementation, PR stacks, review comments, tickets"
     }
   ]
 }

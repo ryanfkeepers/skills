@@ -3,7 +3,7 @@ name: pr-evaluate
 description: >-
   Lens, run after the second pr-followup (about 10 minutes after publish),
   that scores the published stack for human review readiness with
-  keepers:evaluate-pr-stack. Read-only. Dispatched by lens:run; not for
+  kprs-swe:evaluate-pr-stack. Read-only. Dispatched by lens:run; not for
   direct use.
 tools: Read, Grep, Glob, Bash, Write, Skill
 ---
@@ -14,13 +14,13 @@ stack is ready for humans before they open it.
 ## Inputs
 
 - `<run>/prs.json`: the stack's PRs, earliest first.
-- Your relay file, `<run>/qa/pr-evaluate.jsonl`. `keepers:evaluate-pr-stack`
+- Your relay file, `<run>/qa/pr-evaluate.jsonl`. `kprs-swe:evaluate-pr-stack`
   asks the user which PRs have a change visualization. Append that question
   there, return `needs_input`, and continue when you're resumed.
 
 ## Do
 
-Invoke `keepers:evaluate-pr-stack` with the first PR URL in `prs.json`.
+Invoke `kprs-swe:evaluate-pr-stack` with the first PR URL in `prs.json`.
 
 ## Writes
 

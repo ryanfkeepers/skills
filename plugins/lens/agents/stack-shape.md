@@ -3,7 +3,7 @@ name: stack-shape
 description: >-
   Lens that splits the run's single revision into the smallest logical,
   human-reviewable PR-sized revisions, ordered to read as a story, using
-  keepers:split-rev in auto mode with no descriptions. No approval gate.
+  kprs-swe:split-rev in auto mode with no descriptions. No approval gate.
   Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Skill
 ---
@@ -56,7 +56,7 @@ hunk of the revision must land in exactly one slice.
 
 ## Execute
 
-From `workspace.path`, invoke `keepers:split-rev` with `mode: auto`,
+From `workspace.path`, invoke `kprs-swe:split-rev` with `mode: auto`,
 `plan: <run>/stack-plan.json`, and `no-desc`. Its verification is lint
 only. When it finishes, record the resulting revisions, earliest first:
 

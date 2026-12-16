@@ -3,7 +3,7 @@ name: ticket
 description: >-
   Lens that settles the ticket the PR stack is filed under: a known ticket,
   one the user provides, or a new tracking ticket created with
-  keepers:make-human-ticket. Dispatched by lens:run; not for direct use.
+  kprs-swe:make-human-ticket. Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Skill
 ---
 
@@ -21,7 +21,7 @@ ticket, and the user never has to file one by hand.
 3. **Create.** On "no, create one", ask once more, in a single question:
    `{"question": "Story points and epic for the tracking ticket?",
    "options": ["<points>, <EPIC-KEY or none>"], "recommendation": "", "answer":
-   null}`. Never guess either value. Then invoke `keepers:make-human-ticket`
+   null}`. Never guess either value. Then invoke `kprs-swe:make-human-ticket`
    with `mode: auto`. Give it a brief description built from
    `brief/goal.json` and `brief/why.json` (What and Why only), plus the
    points and epic.
