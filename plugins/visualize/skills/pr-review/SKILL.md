@@ -72,6 +72,17 @@ Publish `<slug>.artifact.html` with the Artifact tool, `icon: "code"` on the
 first publish, and a one-sentence `description` naming the PR. Republish the
 same file path to keep the URL.
 
+The page keeps each card's discard flag in the artifact's `db`, so it needs the
+capability declared once, after the first publish (republishing keeps it):
+
+```
+declare_capabilities capabilities={"db":{"rules":[{"path":"discards","read":"view","write":"interact"}]}}
+```
+
+Contributors and up can discard; Viewers and Commenters see the flags and get a
+disabled icon. The standalone `.html` has no `db`, so there the flag is kept in
+that browser's localStorage only.
+
 Then tell the user, in at most four lines:
 - the Artifact link;
 - the standalone `.html` path;
@@ -142,6 +153,12 @@ not, and shows as "partly confirmed" under its severity tab), `reason`, `cause`,
   did not touch, labeled as such and numbered on one side. `prctl collect`
   builds it from the PR diff, so the page never invents code. A finding with no
   `hunk` falls back to its `source` snippet.
+- Every card has a discard icon at the top right of its heading. Discarding
+  collapses the card to its heading plus a `discarded` pill; clicking a collapsed
+  card expands it without clearing the flag, and clicking the icon again
+  restores it. The flag is stored per finding under a key built from its `id`,
+  `sourcefile`, `line` and `explanation.if`, so a finding that changed between
+  builds starts un-discarded. Expanding is per viewer and not stored.
 - `verdict` and `reason` render as a collapsed "Check" block under the
   reviewer's explanation on the card, like a reply. Refuted cards look like any
   other card.

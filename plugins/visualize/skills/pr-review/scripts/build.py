@@ -17,16 +17,22 @@ Writes <slug>.html (standalone) and <slug>.artifact.html (Artifact fragment).
 See ../SKILL.md for the spec format.
 """
 import argparse
+import hashlib
+import html
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared" / "viz-shell"))
 
 from shell import (  # noqa: E402
+    CHROME_CANDIDATES,
     Page,
     SpecError,
     assemble,
@@ -168,7 +174,111 @@ details.pr-reply[open] > summary { margin-block-end: 4px; }
 a.pr-chip { text-decoration: none; }
 a.pr-chip:hover { color: var(--accent); }
 .pr-empty { margin: 0; color: var(--muted); }
+.pr-discard { margin-inline-start: auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.pr-discard:hover:not([disabled]) { color: var(--ink); border-color: var(--line); background: var(--sunken); }
+.pr-discard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pr-discard[disabled] { cursor: not-allowed; opacity: 0.45; }
+.pr-discard svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pr-discard .restore, .pr-fx.discarded .pr-discard .discard { display: none; }
+.pr-fx.discarded .pr-discard .restore { display: block; }
+.pr-fx .pr-dbadge { display: none; }
+.pr-fx.discarded .pr-dbadge { display: inline-block; }
+.pr-fx.discarded .pr-head { opacity: 0.65; }
+.pr-fx.discarded:not(.open) { cursor: pointer; }
+.pr-fx.discarded:not(.open) .pr-head { border-bottom: 0; }
+.pr-fx.discarded:not(.open) .pr-diff, .pr-fx.discarded:not(.open) .pr-body { display: none; }
+.pr-fx.discarded.open .pr-head { cursor: pointer; }
 """
+
+
+DISCARD_BUTTON = (
+    '<button type="button" class="pr-discard" aria-pressed="false" aria-label="Discard finding" title="Discard finding">'
+    '<svg class="discard" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.5 10.5 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2.5 12S6 19 12 19c1.7 0 3.2-.4 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
+    '<svg class="restore" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>'
+    '</button>'
+)
+
+# Runs in the page. `discards` is the shared set of finding keys: the artifact db collection when the page is
+# an artifact with the db capability, else localStorage (one viewer, one browser). Expand/collapse of a
+# discarded card is page state only.
+DISCARD_SCRIPT = """<script>
+(function () {
+  var cards = document.querySelectorAll(".pr-fx[data-fid]");
+  if (!cards.length) { return; }
+  var STORE = "vc-discards-" + __PAGEKEY__;
+  var buttons = document.querySelectorAll(".pr-discard");
+  var db = null, local = {}, shared = {}, busy = {}, timer = null;
+  var hosted = typeof self.claude !== "undefined" && self.claude && typeof self.claude.use === "function";
+  try { local = JSON.parse(localStorage.getItem(STORE) || "{}") || {}; } catch (e) { local = {}; }
+
+  function has(fid) { return !!(db ? shared[fid] : local[fid]); }
+  function paint(card) {
+    var on = has(card.dataset.fid), btn = card.querySelector(".pr-discard");
+    card.classList.toggle("discarded", on);
+    if (!on) { card.classList.remove("open"); }
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    var label = on ? "Restore finding" : "Discard finding";
+    btn.setAttribute("aria-label", label);
+    btn.title = btn.disabled && db ? "Read-only: only contributors can discard" : label;
+  }
+  function paintAll() { cards.forEach(paint); }
+  function setDisabled(v) { buttons.forEach(function (b) { b.disabled = v; }); paintAll(); }
+  function saveLocal() { try { localStorage.setItem(STORE, JSON.stringify(local)); } catch (e) {} }
+
+  function toggle(card) {
+    var fid = card.dataset.fid, next = !has(fid);
+    if (busy[fid]) { return; }
+    if (!db) {
+      if (next) { local[fid] = 1; } else { delete local[fid]; }
+      saveLocal();
+      paint(card);
+      return;
+    }
+    busy[fid] = true;
+    shared[fid] = next;
+    paint(card);
+    var ref = db.doc("discards/" + fid);
+    (next ? ref.set({ discarded: true }) : ref.delete()).catch(function () {
+      shared[fid] = !next;
+      setDisabled(true);
+    }).then(function () { delete busy[fid]; });
+  }
+
+  document.addEventListener("click", function (e) {
+    var card = e.target.closest && e.target.closest(".pr-fx[data-fid]");
+    if (!card) { return; }
+    var btn = e.target.closest(".pr-discard");
+    if (btn) { e.stopPropagation(); if (!btn.disabled) { toggle(card); } return; }
+    if (!card.classList.contains("discarded") || e.target.closest("a, summary, details")) { return; }
+    if (!card.classList.contains("open")) { card.classList.add("open"); }
+    else if (e.target.closest(".pr-head")) { card.classList.remove("open"); }
+  });
+
+  paintAll();
+  if (!hosted) { return; }
+  setDisabled(true);
+  var useLocal = function () { db = null; setDisabled(false); };
+  timer = setTimeout(useLocal, 10000);
+  self.claude.use("db").then(function (handle) {
+    clearTimeout(timer);
+    if (!handle) { useLocal(); return; }
+    db = handle;
+    setDisabled(false);
+    db.collection("discards").onSnapshot(function (snap) {
+      shared = {};
+      snap.docs.forEach(function (d) { shared[d.id] = true; });
+      paintAll();
+    }, function () { paintAll(); });
+  }, useLocal);
+})();
+</script>"""
+
+
+def finding_key(f):
+    """The key a discard is stored under. The reviewer's `id` is a per-run counter, so it is joined with what
+    the finding says and where; a finding that changed between builds starts un-discarded."""
+    raw = "|".join([f["id"], f["sourcefile"], str(f["line"]), str(f["explanation"].get("if", ""))])
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
 
 
 def one_line(text):
@@ -302,7 +412,9 @@ class PRReviewPage(Page):
                 "blocks": [{"type": "findings", "findings": []}],
             }]}
         body, tab_css = super().render()
-        return body, tab_css + PR_CSS
+        page_key = hashlib.sha1(str(self.spec["pr"]["url"]).encode("utf-8")).hexdigest()[:10]
+        script = DISCARD_SCRIPT.replace("__PAGEKEY__", json.dumps(page_key))
+        return body + script, tab_css + PR_CSS
 
     def validate(self):
         super().validate()
@@ -576,7 +688,8 @@ class PRReviewPage(Page):
             pills += '<span class="vc-badge comment">comment</span>'
         diff = f'<div class="pr-diff"><div class="pr-loc">{loc}</div>{code}</div>'
         title = f'<div class="pr-why">{esc(one_line(f["why"]))}</div>' if f.get("why") else ""
-        heading = f'<div class="pr-head">{title}<div class="pr-pills">{pills}</div></div>'
+        pills += '<span class="vc-badge legacy pr-dbadge">discarded</span>'
+        heading = f'<div class="pr-head">{title}<div class="pr-pills">{pills}</div>{DISCARD_BUTTON}</div>'
         parts = []
 
         def reply(cls, head, body, opened=False):
@@ -619,9 +732,55 @@ class PRReviewPage(Page):
             parts.append(f'<div class="pr-meta">{"".join(meta)}</div>')
         refuted = " refuted" if verdict == "refuted" else ""
         return (
-            f'<article class="pr-fx {sev}{refuted}">{heading}{diff}'
+            f'<article class="pr-fx {sev}{refuted}" data-fid="{finding_key(f)}">{heading}{diff}'
             f'<div class="pr-body"><div class="pr-main">{"".join(parts)}</div></div></article>'
         )
+
+
+DISCARD_PROBE = """<script>
+(function () {
+  var out = {}, card = document.querySelector(".pr-fx[data-fid]");
+  if (card) {
+    var btn = card.querySelector(".pr-discard"), body = card.querySelector(".pr-body");
+    var hidden = function () { return getComputedStyle(body).display === "none"; };
+    btn.click();
+    out.discarded = card.classList.contains("discarded");
+    out.collapsed = hidden();
+    card.click();
+    out.expanded = card.classList.contains("open") && !hidden();
+    out.kept = card.classList.contains("discarded");
+    out.stored = (localStorage.getItem(Object.keys(localStorage).filter(function (k) { return k.indexOf("vc-discards-") === 0; })[0]) || "").indexOf(card.dataset.fid) >= 0;
+    btn.click();
+    out.restored = !card.classList.contains("discarded") && !card.classList.contains("open") && !hidden();
+  }
+  document.querySelector(".vc").setAttribute("data-discard-probe", JSON.stringify(out));
+})();
+</script>"""
+
+
+def verify_discard(standalone_path):
+    """Click through discard, expand and restore on the first card in headless Chrome (standalone, so the localStorage path)."""
+    chrome = next((c for c in CHROME_CANDIDATES if shutil.which(c) or os.path.exists(c)), None)
+    if not chrome:
+        return ["discard verify skipped: no Chrome/Chromium found"]
+    with open_under_base(standalone_path) as f:
+        page = f.read().replace("</body>", DISCARD_PROBE + "</body>")
+    with tempfile.TemporaryDirectory() as d:
+        probe_path = Path(d) / "probe.html"
+        probe_path.write_text(page, encoding="utf-8")
+        res = subprocess.run(
+            [chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--window-size=400,900",
+             "--virtual-time-budget=5000", f"--user-data-dir={d}/profile", "--dump-dom", probe_path.as_uri()],
+            check=False, capture_output=True, text=True, timeout=120,
+        )
+    m = re.search(r'data-discard-probe="([^"]*)"', res.stdout)
+    if not m:
+        return [f"discard verify failed: probe did not report (chrome exit {res.returncode}): {res.stderr.strip()[:300]}"]
+    data = json.loads(html.unescape(m.group(1)))
+    if not data:
+        return ["discard verify skipped: the page has no finding cards"]
+    bad = [k for k in ("discarded", "collapsed", "expanded", "kept", "stored", "restored") if not data.get(k)]
+    return [f"discard verify failed: {', '.join(bad)}"] if bad else ["discard verify ok: discard, expand, keep flag, restore"]
 
 
 def main():
@@ -652,7 +811,7 @@ def main():
     print(f"standalone: {standalone} ({standalone.stat().st_size // 1024} KB)")
     print(f"artifact:   {artifact} ({artifact.stat().st_size // 1024} KB)")
     if args.verify:
-        for line in verify(standalone):
+        for line in verify(standalone) + verify_discard(standalone):
             print(line)
 
 
