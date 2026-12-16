@@ -92,6 +92,9 @@ your `lens` param:
   `findings` is fine). `not_applicable` when nothing in the diff falls under
   your lens at all, with `summary` naming what you checked. `failed` when you
   could not review, with the reason in `summary`.
+- Always write the file, whatever the status, and write it before you reply.
+  A `not_applicable` lens writes it too, with empty `findings`: the build reads
+  only the file and never your reply, so a missing file is recorded as `failed`.
 
 ## Must not
 

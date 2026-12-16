@@ -72,16 +72,18 @@ Publish `<slug>.artifact.html` with the Artifact tool, `icon: "code"` on the
 first publish, and a one-sentence `description` naming the PR. Republish the
 same file path to keep the URL.
 
-The page keeps each card's discard flag in the artifact's `db`, so it needs the
-capability declared once, after the first publish (republishing keeps it):
+The page keeps each card's discard flag and comment history in the artifact's
+`db`, and answers comments with `sample`, so it needs both capabilities declared
+once, after the first publish (republishing keeps them):
 
 ```
-declare_capabilities capabilities={"db":{"rules":[{"path":"discards","read":"view","write":"interact"}]}}
+declare_capabilities capabilities={"db":{"rules":[{"path":"discards","read":"view","write":"interact"},{"path":"threads","read":"view","write":"interact"}]},"sample":{}}
 ```
 
-Contributors and up can discard; Viewers and Commenters see the flags and get a
-disabled icon. The standalone `.html` has no `db`, so there the flag is kept in
-that browser's localStorage only.
+Contributors and up can discard and comment; Viewers and Commenters see the
+flags and the history and get disabled controls. The standalone `.html` has no
+`db` or `sample`, so there the discard flag and comments are kept in that
+browser's localStorage only and the "Ask agent" button stays hidden.
 
 Then tell the user, in at most four lines:
 - the Artifact link;
@@ -159,6 +161,18 @@ not, and shows as "partly confirmed" under its severity tab), `reason`, `cause`,
   restores it. The flag is stored per finding under a key built from its `id`,
   `sourcefile`, `line` and `explanation.if`, so a finding that changed between
   builds starts un-discarded. Expanding is per viewer and not stored.
+- Every card has a comment icon at the top right, left of the discard icon, with
+  a count of its messages. Clicking it opens a textarea and a Comment button at
+  the bottom of the card; the history shows above them once there is a message.
+  A comment is saved as pending. The "Ask agent" button under the
+  PR title counts the pending comments across all cards; pressing it sends each
+  card's unanswered comments, with the whole history, to Claude through the
+  page's `sample` capability (one call per finding) and stores the answer as an
+  agent message. The viewer who presses it consents to the first call and spends
+  their own sampling limits. The agent sees only the finding's own text, its
+  diff rows and its check, never the repository, and says so when the finding
+  does not settle a question. Comments are keyed like discards, so a finding
+  that changed between builds starts with an empty history.
 - `verdict` and `reason` render as a collapsed "Check" block under the
   reviewer's explanation on the card, like a reply. Refuted cards look like any
   other card.
