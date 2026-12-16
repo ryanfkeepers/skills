@@ -27,7 +27,7 @@ the page tells them where to look first and how far each claim was checked.
 That sets what belongs on the page:
 - **Yes:** a notice above the tabs when a reviewer failed, so a missing review
   is not mistaken for a clean pass; the PR's title as a link; every finding with
-  its location, the diff rows around it, the reviewer's comment, its suggestion, and the
+  its location, the diff rows around it, its explanation, its suggestion, and the
   verdict from the check against the code; reviewers that agreed with each other.
 - **No:** anything the reviewers did not say. Don't add findings, merge or drop
   them, re-rank severity, or write commentary. The page shows what compose gives
@@ -121,14 +121,14 @@ drawn: its only effect on the page is the failed-reviewer notice.
 
 `{ "type": "findings", "findings": [ ... ], "empty": "No alarms." }`. Each finding
 is its own card, with 32px between cards, in the order given. A card shows the
-file and line link, then a row of pills (severity, `test`, `comment`), then the
-diff rows, then the bold `why`, then four collapsible blocks in this order:
-Suggestion (open), Details (the reviewer's `comment`, collapsed), Evidence
-(collapsed) and Check (collapsed; its verdict and cause badges stay in the
-summary line). A finding has `id`,
-`source`, `sourcefile`, `line`, `comment`, `severity` (`alarm`, `worry`, `bother`
-or `nit`, set by triage, never by the reviewer) and these optional fields:
-`lineEnd`, `side` (`new` or `old`), `suggestion`, `evidence`, `link`, `location`
+why heading with the pills (severity, `test`, `comment`) inline at its end, then
+the file and line link, then the diff rows, then the finding's `explanation`
+(open), then four collapsible blocks, all collapsed, in this order: Suggestion,
+Details, Evidence and Check (its verdict and cause badges stay in the summary
+line). The blocks line up with the explanation's text. A finding has `id`, `source`, `sourcefile`,
+`line`, `explanation`, `severity` (`alarm`, `worry`, `bother` or `nit`, set by
+triage, never by the reviewer) and these optional fields: `details`, `lineEnd`,
+`side` (`new` or `old`), `suggestion`, `evidence`, `link`, `location`
 (`verified`, `adjusted`, `unverified`), `verdict` (`confirmed`, `partly`,
 `unproven`, `refuted`; `partly` means part of the finding held and part did
 not, and shows as "partly confirmed" under its severity tab), `reason`, `cause`, `why`, `agent`, `hunk` and `also_found_by` (a list of
@@ -136,26 +136,41 @@ not, and shows as "partly confirmed" under its severity tab), `reason`, `cause`,
 
 - `hunk` is the code the finding is shown against: `{in_diff, header, rows}`,
   each row `{kind, old, new, text, target}` with `kind` `add`, `del` or `ctx`.
-  The card shows the rows above the comment as a GitHub review does: the file
+  The card shows the rows above the explanation as a GitHub review does: the file
   and line link, the `@@` header, old and new line numbers, a `+`/`-` sign,
   and the finding's own lines marked. `in_diff: false` is unchanged code the PR
   did not touch, labeled as such and numbered on one side. `prctl collect`
   builds it from the PR diff, so the page never invents code. A finding with no
   `hunk` falls back to its `source` snippet.
 - `verdict` and `reason` render as a collapsed "Check" block under the
-  reviewer's comment on the card, like a reply. Refuted cards look like any
+  reviewer's explanation on the card, like a reply. Refuted cards look like any
   other card.
 - `test` is `true` when the finding is in a test file (compose sets it from the
-  path). Its file path link shows in orange, a `test` pill joins the pill row,
-  and, within a reviewer's tab, it sorts after every non-test card.
+  path). A `test` pill joins the pills after the heading, and,
+  within a reviewer's tab, it sorts after every non-test card.
 - `about_comment` is `true` when the finding is about a code comment rather than
   the code (the triage agent tags it; compose carries it). It adds a `comment`
-  pill to the pill row.
+  pill after the heading.
+- `explanation` is the one standard way a finding is described, in the
+  `if`/`then` shape of a failure model on the changes page: `{if, then, was}`.
+  `if` is the cause and `then` is the consequence; both are required and each
+  is one sentence. `was` says what the changed or removed code used to do, and
+  is present only when the `if` does not already explain the change. It shows
+  as IF and THEN lines with a `was` rule under them. Triage checks these parts
+  against the code and nothing else the reviewer wrote. The build warns when a
+  part is over one sentence.
+- `details` is the reviewer's optional supporting prose, 10 sentences at most,
+  collapsed on the card and not checked by triage. It takes a small markdown
+  subset: paragraphs, `-` and `1.` lists, pipe tables, fenced code, and a
+  ```` ```mermaid ```` fence, which the page draws itself like the changes page
+  does (the diagram needs network access to the pinned script; offline it shows
+  its source). The build warns above 10 sentences of prose.
 - `why` is a shorthand of 10 words or fewer on why the reviewer raised the
-  finding. It shows in bold on the card, above the comment. The build warns
-  above 10 words.
-- `comment`, `suggestion`, `evidence` and `reason` render two kinds of inline
-  markup and nothing else: backticks make a code span, and `**double stars**`
+  finding. It is the card's heading, above the diff. The build warns above 10
+  words.
+- `explanation`, `suggestion`, `evidence` and `reason` render two kinds of inline
+  markup and nothing else, and so do the prose, list and table cells of
+  `details`: backticks make a code span, and `**double stars**`
   make bold, including around a code span. Reviewers use them for resources,
   paths and identifiers, and for the one phrase the reader must not miss. All
   text is escaped before the markup is applied, so no HTML gets through.
@@ -163,8 +178,8 @@ not, and shows as "partly confirmed" under its severity tab), `reason`, `cause`,
   `incomplete`, `out_of_scope`, `by_design` or `other`. It shows as a second
   badge in the Check comment.
 - `source` is the quoted code, a couple of lines, kept for the fallback. Free
-  multi-line text is allowed only here and in `hunk` rows (one line each,
-  at most 24 rows). Both are escaped and shown as text.
+  multi-line text is allowed only here, in `details`, and in `hunk` rows (one
+  line each, at most 24 rows). All are escaped and shown as text.
 - `link` is shown as a link only when it starts with `https://`; otherwise the
   location is plain text and the build warns.
 - Colors mean the same thing everywhere. Never name a color in text; say

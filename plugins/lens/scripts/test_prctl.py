@@ -140,7 +140,7 @@ class PureTest(unittest.TestCase):
     # ---- envelopes -------------------------------------------------------
 
     def finding(self, **over):
-        f = {"source": "func New() {}", "sourcefile": "a.go", "line": 2, "comment": "Bad.",
+        f = {"source": "func New() {}", "sourcefile": "a.go", "line": 2, "explanation": {"if": "this is bad", "then": "that breaks"},
              "why": "Fixture finding"}
         f.update(over)
         return f
@@ -152,12 +152,13 @@ class PureTest(unittest.TestCase):
 
     def test_a_valid_envelope_passes_through_normalized(self):
         env, warns = prctl.normalize_envelope("security", self.envelope(
-            [self.finding(source="\n  func New() {}  \n\n", comment="a\n  b", line="2", lineEnd=3,
+            [self.finding(source="\n  func New() {}  \n\n", details="a\n  b", line="2", lineEnd=3,
                           suggestion="Fix it.", evidence="x=1")]))
         self.assertEqual(warns, [])
         f = env["findings"][0]
-        self.assertEqual((f["source"], f["comment"], f["line"], f["lineEnd"], f["side"]),
-                         ("  func New() {}", "a b", 2, 3, "new"))
+        self.assertEqual((f["source"], f["details"], f["line"], f["lineEnd"], f["side"]),
+                         ("  func New() {}", "a\n  b", 2, 3, "new"))
+        self.assertEqual(f["explanation"], {"if": "this is bad", "then": "that breaks"})
         self.assertEqual((f["suggestion"], f["evidence"]), ("Fix it.", "x=1"))
 
     def test_unusable_envelopes_become_failed_not_clean(self):
@@ -169,7 +170,7 @@ class PureTest(unittest.TestCase):
     def test_malformed_findings_are_dropped_and_counted_in_the_summary(self):
         env, warns = prctl.normalize_envelope("security", self.envelope([
             self.finding(), self.finding(line=0), self.finding(sourcefile="/etc/x"),
-            self.finding(sourcefile="../x"), self.finding(side="both"), self.finding(comment=" "), "junk"]))
+            self.finding(sourcefile="../x"), self.finding(side="both"), self.finding(explanation={"if": "x"}), "junk"]))
         self.assertEqual(len(env["findings"]), 1)
         self.assertEqual(len(warns), 6)
         self.assertIn("6 malformed findings dropped", env["summary"])
@@ -199,12 +200,32 @@ class PureTest(unittest.TestCase):
         self.assertNotIn("lineEnd", env["findings"][0])
         self.assertEqual(len(warns), 1)
 
-    def test_long_comments_and_sources_warn_without_truncating(self):
-        long_comment = "One. Two. Three. Four."
-        env, warns = prctl.normalize_envelope("security", self.envelope(
-            [self.finding(comment=long_comment, source="a\nb\nc\nd\ne")]))
-        self.assertEqual(env["findings"][0]["comment"], long_comment)
-        self.assertEqual(len(warns), 2)
+    def test_long_explanations_details_and_sources_warn_without_truncating(self):
+        long_part = "One. Two."
+        long_details = " ".join(f"Sentence {i}." for i in range(11))
+        env, warns = prctl.normalize_envelope("security", self.envelope([self.finding(
+            explanation={"if": long_part, "then": "Fine.", "was": long_part},
+            details=long_details, source="a\nb\nc\nd\ne")]))
+        f = env["findings"][0]
+        self.assertEqual((f["explanation"]["if"], f["details"]), (long_part, long_details))
+        self.assertEqual(len(warns), 4)
+
+    def test_an_explanation_needs_if_and_then_and_allows_only_was_besides(self):
+        for bad in (None, "text", {}, {"if": "x"}, {"then": "x"}, {"if": "x", "then": " "},
+                    {"if": "x", "then": "y", "was": ""}, {"if": "x", "then": "y", "because": "z"}):
+            env, warns = prctl.normalize_envelope("security", self.envelope([self.finding(explanation=bad)]))
+            self.assertEqual(env["findings"], [], bad)
+            self.assertEqual(len(warns), 1, bad)
+        env, warns = prctl.normalize_envelope("security", self.envelope([self.finding(
+            explanation={"if": "a", "then": "b", "was": "c"})]))
+        self.assertEqual((warns, env["findings"][0]["explanation"]), ([], {"if": "a", "then": "b", "was": "c"}))
+
+    def test_details_keeps_its_line_breaks_and_is_optional(self):
+        table = "| a | b |\n|---|---|\n| 1 | 2 |"
+        env, _ = prctl.normalize_envelope("security", self.envelope([self.finding(details=f"\n{table}  \n"),
+                                                                       self.finding()]))
+        self.assertEqual(env["findings"][0]["details"], table)
+        self.assertNotIn("details", env["findings"][1])
 
     # ---- roster ----------------------------------------------------------
 
@@ -304,7 +325,7 @@ class ReviewFixture(unittest.TestCase):
 
     @staticmethod
     def f(**over):
-        base = {"source": "func New() {}", "sourcefile": "a.go", "line": 2, "comment": "Bad.",
+        base = {"source": "func New() {}", "sourcefile": "a.go", "line": 2, "explanation": {"if": "this is bad", "then": "that breaks"},
                 "why": "Fixture finding"}
         base.update(over)
         return base
@@ -361,7 +382,7 @@ class HunkViewTest(unittest.TestCase):
 
 
 class WhyTest(unittest.TestCase):
-    RAW = {"source": "x := 1", "sourcefile": "a.go", "line": 2, "comment": "Bad."}
+    RAW = {"source": "x := 1", "sourcefile": "a.go", "line": 2, "explanation": {"if": "this is bad", "then": "that breaks"}}
 
     def validate(self, **over):
         warns = []
@@ -474,7 +495,7 @@ class ComposeTest(ReviewFixture):
         self.write_envelope("security", {"status": "done", "summary": "one alarm", "findings": [
             self.f(), self.f(source="var x = 1", line=4)]})
         self.write_envelope("correctness", {"status": "done", "summary": "worry", "findings": [
-            self.f(comment="Same thing.")]})
+            self.f(details="Same thing.")]})
         self.write_envelope("performance", {"status": "done", "summary": "nit", "findings": [
             self.f(source="var x = 1", line=4)]})
         self.write_envelope("generic", {"status": "done", "summary": "nothing", "findings": []})
@@ -538,7 +559,7 @@ class ComposeTest(ReviewFixture):
         self.write_envelope("security", {"status": "done", "summary": "mixed", "findings": [
             self.f(source="var x = 1", line=4),
             self.f(),
-            self.f(sourcefile="a.go", line=2, comment="Earlier file order.")]})
+            self.f(sourcefile="a.go", line=2, details="Earlier file order.")]})
         prctl.cmd_collect(self.rdir)
         self.triage({"security-1": {"severity": "nit"}, "security-2": {"severity": "worry"},
                      "security-3": {"severity": "worry"}})
@@ -1126,7 +1147,16 @@ class RosterOnlyTest(unittest.TestCase):
         self.assertIsNone(prctl.parse_only(""))
         self.assertIsNone(prctl.parse_only(None))
         with self.assertRaises(prctl.PrError):
-            prctl.parse_only("generic,security")
+            prctl.parse_only("generic,bogus")
+
+    def test_only_accepts_lens_reviewers_and_leaves_the_rest_out_of_the_roster(self):
+        self.assertEqual(prctl.parse_only("failure-modes,generic,correctness"), ["failure-modes", "generic", "correctness"])
+        review = {"plugin": "/p", "conventions": ["/c/code.md"], "only": ["failure-modes", "correctness", "generic"]}
+        roster = prctl.agent_roster(review)
+        self.assertEqual([a["key"] for a in roster], ["correctness", "failure-modes", "generic"])
+        review["only"].append("conventions")
+        self.assertEqual([a["key"] for a in prctl.agent_roster(review)],
+                         ["correctness", "failure-modes", "conventions", "generic"])
 
 
 @unittest.skipUnless(HAS_JJ, "jj not installed")
@@ -1207,7 +1237,7 @@ class LocalPrepareTest(unittest.TestCase):
         review = prctl.cmd_prepare_local("@-")
         with open(os.path.join(review["findings_dir"], "generic.json"), "w") as f:
             json.dump({"agent": "generic", "status": "done", "summary": "1 issue", "findings": [
-                {"source": "func B() {}", "sourcefile": "a.go", "line": 3, "comment": "No body.", "why": "Empty body"}]}, f)
+                {"source": "func B() {}", "sourcefile": "a.go", "line": 3, "explanation": {"if": "this is bad", "then": "that breaks"}, "why": "Empty body"}]}, f)
         with open(os.path.join(review["findings_dir"], "adversarial.json"), "w") as f:
             json.dump({"agent": "adversarial", "status": "done", "summary": "crush: none", "findings": []}, f)
         out = prctl.cmd_collect(review["dir"])

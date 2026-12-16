@@ -46,6 +46,9 @@ VERDICTS = ("confirmed", "partly", "unproven", "refuted")
 CAUSES = ("incorrect", "incomplete", "out_of_scope", "by_design", "other")
 MAX_SOURCE_LINES = 4
 MAX_SENTENCES = 3
+MAX_EXPLANATION_SENTENCES = 1
+MAX_DETAILS_SENTENCES = 10
+EXPLANATION_FIELDS = ("if", "then", "was")
 MAX_WHY_WORDS = 10
 MAX_STACK = 30
 
@@ -390,11 +393,37 @@ def clean_path(raw, strip_prefixes):
     return path
 
 
+def clean_details(text):
+    """Details keeps its line breaks (lists, tables, fenced blocks); trailing spaces and edge blank lines go."""
+    lines = [ln.rstrip() for ln in str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    return "\n".join(lines).strip("\n")
+
+
+def validate_explanation(raw, where, warn):
+    """The `if`/`then`/`was` statement of a finding. Raises ValueError when it cannot be used."""
+    if not isinstance(raw, dict):
+        raise ValueError("explanation must be an object with if and then")
+    extra = set(raw) - set(EXPLANATION_FIELDS)
+    if extra:
+        raise ValueError(f"explanation has unknown field(s) {sorted(extra)}; use if, then and was")
+    out = {}
+    for key in EXPLANATION_FIELDS:
+        value = raw.get(key)
+        if isinstance(value, str) and value.strip():
+            out[key] = one_line(value)
+        elif key != "was" or key in raw:
+            raise ValueError(f"explanation.{key} must be a non-empty string")
+    for key, value in out.items():
+        if sentence_count(value) > MAX_EXPLANATION_SENTENCES:
+            warn(f"explanation.{key} is over {MAX_EXPLANATION_SENTENCES} sentence at {where}")
+    return out
+
+
 def validate_finding(raw, strip_prefixes, warn):
     """One agent finding, normalized. Raises ValueError with the reason it cannot be used."""
     if not isinstance(raw, dict):
         raise ValueError("not an object")
-    for field in ("source", "sourcefile", "comment"):
+    for field in ("source", "sourcefile"):
         if not isinstance(raw.get(field), str) or not raw[field].strip():
             raise ValueError(f"missing {field}")
     line = as_int(raw.get("line"))
@@ -413,8 +442,13 @@ def validate_finding(raw, strip_prefixes, warn):
         "sourcefile": clean_path(raw["sourcefile"], strip_prefixes),
         "line": line,
         "side": side,
-        "comment": one_line(raw["comment"]),
     }
+    out["explanation"] = validate_explanation(raw.get("explanation"), f"{out['sourcefile']}:{line}", warn)
+    details = raw.get("details")
+    if isinstance(details, str) and details.strip():
+        out["details"] = clean_details(details)
+        if sentence_count(out["details"]) > MAX_DETAILS_SENTENCES:
+            warn(f"details is over {MAX_DETAILS_SENTENCES} sentences at {out['sourcefile']}:{line}")
     if raw.get("lineEnd") is not None:
         end = as_int(raw["lineEnd"])
         if end is None or end < line:
@@ -432,9 +466,8 @@ def validate_finding(raw, strip_prefixes, warn):
             warn(f"why is over {MAX_WHY_WORDS} words at {out['sourcefile']}:{line}")
     else:
         warn(f"no why at {out['sourcefile']}:{line}")
-    for field in ("comment", "suggestion"):
-        if field in out and sentence_count(out[field]) > MAX_SENTENCES:
-            warn(f"{field} is over {MAX_SENTENCES} sentences at {out['sourcefile']}:{line}")
+    if "suggestion" in out and sentence_count(out["suggestion"]) > MAX_SENTENCES:
+        warn(f"suggestion is over {MAX_SENTENCES} sentences at {out['sourcefile']}:{line}")
     return out
 
 
@@ -488,11 +521,12 @@ def counts_of(findings):
 def agent_roster(review, check_rules=False):
     """Reviewers in dispatch order: lens reviewers, conventions when a core is present, then the rest.
 
-    A review prepared with `only` runs just those of the rest: no lens reviewers, no conventions."""
+    A review prepared with `only` runs just the reviewers it names, in dispatch order; every other
+    reviewer is left out of the roster, so it is never dispatched and never reported as failed."""
     only = review.get("only")
     rules_dir = os.path.join(review.get("plugin") or PLUGIN, "review-rules")
-    lenses = [] if only else list(LENS_REVIEWERS)
-    if review.get("conventions") and not only:
+    lenses = [lens for lens in LENS_REVIEWERS if not only or lens[0] in only]
+    if review.get("conventions") and (not only or CONVENTIONS[0] in only):
         lenses.append(CONVENTIONS)
     roster = []
     for key, title in lenses:
@@ -1040,7 +1074,7 @@ def cmd_stack(url):
 def parse_only(raw):
     """The reviewers a restricted review runs, from a comma list, or None for all of them."""
     keys = list(dict.fromkeys(k.strip() for k in (raw or "").split(",") if k.strip()))
-    known = [k for k, _, _ in OTHER_REVIEWERS]
+    known = [k for k, _ in LENS_REVIEWERS] + [CONVENTIONS[0]] + [k for k, _, _ in OTHER_REVIEWERS]
     bad = [k for k in keys if k not in known]
     if bad:
         raise PrError(f"--only takes reviewers from {', '.join(known)}; not {', '.join(bad)}")
@@ -1227,7 +1261,7 @@ def build_parser():
     s = sub.add_parser("prepare")
     s.add_argument("--pr", required=True, action="append",
                    help="https://github.com/<owner>/<repo>/pull/<n>; repeat for each PR of one stack")
-    s.add_argument("--only", help="comma list of reviewers to run (generic, adversarial); default all")
+    s.add_argument("--only", help="comma list of reviewers to run (any lens, conventions, generic, adversarial); default all")
     s.add_argument("--focus", default="", help="what the user asked the reviewers to look at closely")
     s = sub.add_parser("prepare-local")
     s.add_argument("--rev", required=True, help="a jj revset naming the change, in the current repo")

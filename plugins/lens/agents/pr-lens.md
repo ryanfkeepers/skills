@@ -52,7 +52,9 @@ your `lens` param:
    "sourcefile": "<repo-relative path>", "line": <1-based line of the first source line>,
    "lineEnd": <optional>, "side": "new",
    "why": "<why you raised it, 10 words at most>",
-   "comment": "<what is wrong and why it matters, 3 sentences at most>",
+   "explanation": {"if": "<the cause, one sentence>", "then": "<the consequence, one sentence>",
+                   "was": "<optional: what it used to do, one sentence>"},
+   "details": "<optional: supporting prose, 10 sentences at most>",
    "suggestion": "<how to resolve it, 3 sentences at most; leave out when obvious>",
    "evidence": "<the input or state that triggers it and the wrong result, one line>"}]}
 ```
@@ -64,8 +66,22 @@ your `lens` param:
 - Never write `link` or `id`; a script adds them.
 - `why` is a shorthand of 10 words or fewer for a reader skimming the cards: why
   this was raised ("Unvalidated input reaches the SQL query"). It is not the
-  comment's first sentence cut short.
-- `comment` formatting: Write resources, identifiers and paths in backticks (`internal/store/accounts.go`, `Balance`, `ReportTemplate.Manage`) and put the one thing the reader must not miss in **bold**. Only backticks and `**bold**` are rendered; use no other markup.
+  explanation's `if` cut short.
+- `explanation` is the standard way every finding is described, an `if`/`then`
+  statement and, only when needed, `was`. Each part is one sentence, at most.
+  `if` is the cause, `then` is the consequence. `was` says what the changed or
+  removed thing used to do, and is left out when `if` already explains the
+  change. Write resources, identifiers and paths in backticks and put the one
+  thing the reader must not miss in **bold**; only backticks and `**bold**` are
+  rendered in these three parts. Examples:
+  - `if`: "`foo.yes` gets replaced by `bar.yes`" / `then`: "the lower-level `foo.close` never gets called"
+  - `if`: "no test is added to cover a nil case" / `then`: "the caller might panic when `a.b` is nil"
+  - `if`: "this comment gets removed" / `then`: "future callers won't be aware of invariant `qux`" / `was`: "explained an out-of-code assumption about `qux` state"
+- `details` is optional supporting prose, 10 sentences at most, for what
+  `explanation` cannot hold. It may use `-` lists, pipe tables, fenced code and
+  a ```` ```mermaid ```` block when a picture is clearer. The reader sees it
+  collapsed and a later step does not check it, so the claim itself belongs in
+  `explanation`.
 - **No severity.** Do not rate a finding. A later step rates every finding on
   one scale, so ratings do not depend on which lens raised it.
 - Every finding needs a file and a line. A point you cannot place on one goes

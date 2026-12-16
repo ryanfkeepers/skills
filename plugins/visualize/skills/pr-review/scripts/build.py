@@ -7,9 +7,11 @@ Usage:
 Same shell as visualize-changes, visualize-design and visualize-bug (shared/viz-shell): same
 layout, settings, links, hotkeys and outputs. The spec is the output of review-stack's compose
 step. Two block types are its own: `roster` (every reviewer and how it ended, in the overview)
-and `findings` (one reviewer's findings as cards). Mermaid diagrams, design decisions and
-failure models are switched off; they do not fit a review. The `source` snippet of a finding
-is the one place on any viz page where multi-line text is allowed.
+and `findings` (one reviewer's findings as cards). Standalone mermaid diagrams, design
+decisions and failure models are switched off; they do not fit a review. A finding's
+`explanation` is the one place a review uses the IF/THEN/was shape of a failure model. Its
+`source` snippet and its `details` are the only places on any viz page where multi-line text is
+allowed; `details` takes a small markdown subset (see block_md), mermaid fences included.
 
 Writes <slug>.html (standalone) and <slug>.artifact.html (Artifact fragment).
 See ../SKILL.md for the spec format.
@@ -46,7 +48,7 @@ LOCATIONS = ("verified", "adjusted", "unverified")
 STATUSES = ("done", "failed", "not_applicable")
 SIDES = ("new", "old")
 FINDING_FIELDS = {
-    "id", "agent", "source", "sourcefile", "line", "lineEnd", "side", "comment", "suggestion",
+    "id", "agent", "source", "sourcefile", "line", "lineEnd", "side", "explanation", "details", "suggestion",
     "evidence", "severity", "link", "location", "verdict", "reason", "cause", "also_found_by", "hunk", "why",
     "test", "about_comment",
 }
@@ -54,7 +56,9 @@ ROW_KINDS = {"add": "+", "del": "-", "ctx": " "}
 MAX_HUNK_ROWS = 24
 CONTEXT_NOTE = "Unchanged code, not part of this PR's diff"
 PR_FIELDS = {"title", "url", "number", "author", "base", "head", "head_sha", "files", "additions", "deletions"}
-MAX_COMMENT_SENTENCES = 3
+MAX_EXPLANATION_SENTENCES = 1
+MAX_DETAILS_SENTENCES = 10
+EXPLANATION_KEYS = ("if", "then", "was")
 MAX_WHY_WORDS = 10
 MAX_SOURCE_LINES = 6
 
@@ -66,8 +70,13 @@ PR_LEGEND = [
         ('<span class="vc-badge legacy">nit</span>', "styling, neatness, simplifications, and other superficials"),
     ]),
     ("Card", [
-        ('<span class="vc-badge test">test</span>', "the finding is in a test file: its path is orange, this pill sits in the pill row under the path, and its card comes after the non-test cards"),
-        ('<span class="vc-badge comment">comment</span>', "the finding is about a code comment, not the code it sits on: its path is purple"),
+        ('<span class="vc-badge test">test</span>', "the finding is in a test file; its card comes after the non-test cards"),
+        ('<span class="vc-badge comment">comment</span>', "the finding is about a code comment, not the code it sits on"),
+    ]),
+    ("Explanation", [
+        ('<span class="pr-key">IF:</span>', "the cause the reviewer found; same rows as a failure model on a changes page"),
+        ('<span class="pr-key">THEN:</span>', "the consequence of that cause"),
+        ('<span class="pr-key">was</span>', "what the changed or removed code used to do; left out when the IF already says it"),
     ]),
     ("Verdict", [
         ('<span class="vc-badge add">confirmed</span>', "the check against the code held the finding up"),
@@ -97,15 +106,13 @@ PR_CSS = """
 :root { --test-path: #b94e00; --comment-pill: #7b3fbf; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --test-path: #ff9f45; --comment-pill: #c39bff; } }
 :root[data-theme="dark"] { --test-path: #ff9f45; --comment-pill: #c39bff; }
-.pr-path.test, .pr-link.test { color: var(--test-path); }
-.pr-path.comment, .pr-link.comment { color: var(--comment-pill); }
 .vc-badge.test { color: var(--test-path); background: color-mix(in srgb, var(--test-path) 14%, transparent); }
 .vc-badge.comment { color: var(--comment-pill); background: color-mix(in srgb, var(--comment-pill) 14%, transparent); }
 .pr-fx.alarm { border-inline-start: 3px solid var(--del-line); }
 .pr-fx.worry { border-inline-start: 3px solid var(--mod-line); }
 .pr-fx.bother { border-inline-start: 3px solid var(--accent); }
 .vc-badge.bother { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.pr-reply { margin-inline-start: 16px; padding: 8px 12px; display: grid; gap: 4px; background: var(--sunken); border: 1px solid var(--line); border-inline-start: 3px solid var(--line); border-radius: 4px; }
+.pr-reply { padding: 8px 12px; display: grid; gap: 4px; background: var(--sunken); border: 1px solid var(--line); border-inline-start: 3px solid var(--line); border-radius: 4px; }
 .pr-cause { border: 1px solid var(--line); color: var(--ink); }
 .pr-reply.suggestion { border-inline-start-color: var(--accent); }
 details.pr-reply > summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; cursor: pointer; list-style: none; }
@@ -118,7 +125,6 @@ details.pr-reply[open] > summary { margin-block-end: 4px; }
 .pr-reply.partly { border-inline-start-color: var(--mod-line); }
 .pr-reply.refuted { border-inline-start-color: var(--del-line); }
 .pr-diff { border-bottom: 1px solid var(--line); }
-.pr-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px 6px calc((16px + 1.5em) / 2); border-top: 1px solid var(--line); background: var(--sunken); }
 .pr-loc { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 8px 12px; background: var(--sunken); font-family: var(--font-mono); font-size: var(--step--1); min-width: 0; overflow-wrap: anywhere; }
 .pr-dscroll { overflow-x: auto; max-width: 100%; }
 .pr-dt { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.55; }
@@ -140,7 +146,22 @@ details.pr-reply[open] > summary { margin-block-end: 4px; }
 .pr-src code { font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.55; white-space: pre; color: var(--ink); tab-size: 4; }
 .pr-text { overflow-wrap: anywhere; }
 .pr-text code { padding: 1px 5px; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; overflow-wrap: anywhere; }
+.pr-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .pr-why { font-weight: 700; overflow-wrap: anywhere; }
+.pr-pills { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pr-key { font-weight: 700; }
+.pr-explain { display: grid; gap: 3px; padding-block: 8px; }
+.pr-explain .vc-item-key.if, .pr-explain .vc-item-key.then, .pr-explain .vc-was .vc-was-label { color: var(--ink); }
+.pr-explain .vc-was { margin-block-start: 14px; }
+.pr-md { display: grid; gap: 8px; min-width: 0; }
+.pr-md p, .pr-md ul, .pr-md ol { margin: 0; }
+.pr-md ul, .pr-md ol { padding-inline-start: 1.4em; }
+.pr-md .pr-tscroll { overflow-x: auto; max-width: 100%; }
+.pr-md table { border-collapse: collapse; font-size: var(--step--1); }
+.pr-md th, .pr-md td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.pr-md th { background: var(--sunken); }
+.pr-md pre.vc-mermaid { margin: 0; padding: 8px; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; text-align: center; white-space: pre; overflow-x: auto; font-family: var(--font-mono); color: var(--muted); }
+.pr-md pre.vc-mermaid svg { max-width: 100%; height: auto; }
 .pr-aux { color: var(--muted); font-size: var(--step--1); overflow-wrap: anywhere; }
 .pr-k { font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.75rem; margin-inline-end: 0.5em; }
 .pr-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
@@ -166,6 +187,83 @@ def inline_md(text):
     flat = re.sub(r"`([^`\n]+)`", stash, esc(one_line(text)).replace("\x00", ""))
     flat = re.sub(r"\*\*([^*]+?)\*\*", r"<strong>\1</strong>", flat)
     return re.sub(r"\x00(\d+)\x00", lambda m: "<code>" + spans[int(m.group(1))] + "</code>", flat)
+
+
+def block_md(text):
+    """A finding's `details`: paragraphs, `-` and `1.` lists, pipe tables, fenced code and mermaid fences.
+
+    Every piece is escaped before any markup is applied, so no HTML gets through; inline text takes
+    inline_md's backticks and bold. A mermaid fence becomes the shell's `pre.vc-mermaid`, which the page
+    draws itself (securityLevel strict) and `--verify` checks."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    out, para, i = [], [], 0
+
+    def flush():
+        if para:
+            out.append(f"<p>{inline_md(' '.join(para))}</p>")
+            para.clear()
+
+    def row(line):
+        cells = line.strip().strip("|").split("|")
+        return [c.strip() for c in cells]
+
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+        fence = re.match(r"```\s*([A-Za-z0-9_-]*)\s*$", stripped)
+        if fence:
+            flush()
+            body = []
+            i += 1
+            while i < len(lines) and not lines[i].strip().startswith("```"):
+                body.append(lines[i])
+                i += 1
+            i += 1
+            src = "\n".join(body).strip("\n")
+            if fence.group(1).lower() == "mermaid":
+                out.append(f'<pre class="vc-mermaid">{esc(src, quote=False)}</pre>')
+            else:
+                out.append(f'<pre class="pr-src"><code>{esc(src)}</code></pre>')
+            continue
+        if stripped.startswith("|") and i + 1 < len(lines) and re.fullmatch(r"\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?", lines[i + 1].strip()):
+            flush()
+            head = row(line)
+            i += 2
+            body = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                body.append(row(lines[i]))
+                i += 1
+            th = "".join(f"<th>{inline_md(c)}</th>" for c in head)
+            tr = "".join("<tr>" + "".join(f"<td>{inline_md(c)}</td>" for c in r) + "</tr>" for r in body)
+            out.append(f'<div class="pr-tscroll"><table><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table></div>')
+            continue
+        bullet = re.match(r"([-*]|\d+[.)])\s+(.*)", stripped)
+        if bullet:
+            flush()
+            tag = "ol" if bullet.group(1)[0].isdigit() else "ul"
+            items = []
+            while i < len(lines):
+                m = re.match(r"([-*]|\d+[.)])\s+(.*)", lines[i].strip())
+                if not m or (m.group(1)[0].isdigit()) != (tag == "ol"):
+                    break
+                items.append(m.group(2))
+                i += 1
+            out.append(f"<{tag}>" + "".join(f"<li>{inline_md(t)}</li>" for t in items) + f"</{tag}>")
+            continue
+        if not stripped:
+            flush()
+        else:
+            para.append(stripped)
+        i += 1
+    flush()
+    return f'<div class="pr-md">{"".join(out)}</div>'
+
+
+def prose(text):
+    """The sentences of markdown text, without its code fences and table rows, for the length check."""
+    text = re.sub(r"```.*?(```|\Z)", " ", text, flags=re.DOTALL)
+    lines = [re.sub(r"^\s*([-*]|\d+[.)])\s+", "", ln) for ln in text.split("\n") if not ln.strip().startswith("|")]
+    return "\n".join(lines)
 
 
 def plural(n, word):
@@ -329,7 +427,7 @@ class PRReviewPage(Page):
         extra = set(f) - FINDING_FIELDS
         if extra:
             raise SpecError(f"{where}: unknown field(s) {sorted(extra)}; allowed: {sorted(FINDING_FIELDS)}")
-        for k in ("source", "sourcefile", "comment", "severity", "id"):
+        for k in ("source", "sourcefile", "severity", "id"):
             if not isinstance(f.get(k), str) or not f[k].strip():
                 raise SpecError(f"{where}: needs a non-empty {k!r}")
         if f["severity"] not in SEVERITIES:
@@ -348,11 +446,15 @@ class PRReviewPage(Page):
                 raise SpecError(f"{where}: 'why' must be a non-empty string")
             if len(f["why"].split()) > MAX_WHY_WORDS:
                 self.warn(f"{where}: why is over {MAX_WHY_WORDS} words")
-        for k in ("comment", "suggestion", "evidence", "reason", "sourcefile"):
+        for k in ("details", "suggestion", "evidence", "reason", "sourcefile"):
             if k in f and not isinstance(f[k], str):
                 raise SpecError(f"{where}: {k!r} must be a string")
-        if len(sentences(f["comment"])) > MAX_COMMENT_SENTENCES:
-            self.warn(f"{where}: comment is over {MAX_COMMENT_SENTENCES} sentences")
+        self.check_explanation(where, f.get("explanation"))
+        if f.get("details") is not None:
+            if not f["details"].strip():
+                raise SpecError(f"{where}: 'details' must not be empty; leave it out")
+            if len(sentences(prose(f["details"]))) > MAX_DETAILS_SENTENCES:
+                self.warn(f"{where}: details is over {MAX_DETAILS_SENTENCES} sentences")
         if f["source"].strip().count("\n") + 1 > MAX_SOURCE_LINES:
             self.warn(f"{where}: source is over {MAX_SOURCE_LINES} lines; a couple of lines show where the problem is")
         link = f.get("link")
@@ -374,6 +476,23 @@ class PRReviewPage(Page):
         if not isinstance(also, list) or not all(isinstance(a, dict) and isinstance(a.get("title"), str) for a in also):
             raise SpecError(f"{where}: 'also_found_by' is a list of {{key, title, id}}")
         return f
+
+    def check_explanation(self, where, e):
+        if not isinstance(e, dict):
+            raise SpecError(f"{where}: needs an 'explanation' object with 'if' and 'then' (and 'was' only when the IF does not explain the change)")
+        extra = set(e) - set(EXPLANATION_KEYS)
+        if extra:
+            raise SpecError(f"{where}.explanation: unknown field(s) {sorted(extra)}; use {list(EXPLANATION_KEYS)}")
+        for k in EXPLANATION_KEYS:
+            v = e.get(k)
+            if k == "was" and k not in e:
+                continue
+            if not isinstance(v, str) or not v.strip():
+                raise SpecError(f"{where}.explanation: {k!r} must be a non-empty string")
+            if "\n" in v.strip():
+                raise SpecError(f"{where}.explanation: {k!r} is one sentence on one line")
+            if len(sentences(v)) > MAX_EXPLANATION_SENTENCES:
+                self.warn(f"{where}.explanation: {k!r} is over {MAX_EXPLANATION_SENTENCES} sentence")
 
     @staticmethod
     def check_hunk(where, h):
@@ -421,6 +540,15 @@ class PRReviewPage(Page):
             )
         return f'<div class="pr-dscroll"><table class="pr-dt"><tbody>{"".join(rows)}</tbody></table></div>'
 
+    @staticmethod
+    def explanation_block(e, text):
+        """IF/THEN lines, and a `was` rule under them, in the failure-model look of the changes page."""
+        def line(key):
+            return f'<div class="vc-item-line"><span class="vc-item-key {key}">{key.upper()}:</span> <span>{inline_md(e[key])}</span></div>'
+
+        was = f'<div class="vc-was"><span class="vc-was-label">was</span><span>{inline_md(e["was"])}</span></div>' if e.get("was") else ""
+        return f'<div class="pr-explain">{line("if")}{line("then")}{was}</div>'
+
     def finding_card(self, f):
         sev = f["severity"]
         line = f["line"]
@@ -428,11 +556,9 @@ class PRReviewPage(Page):
         where = f'{esc(f["sourcefile"])}:{span}'
         link = f.get("link")
         test = " test" if f.get("test") else ""
-        # a test path is orange; a path about a code comment is purple; a test wins when both apply
-        tone = test or (" comment" if f.get("about_comment") else "")
         loc = (
-            f'<a class="pr-link{tone}" href="{esc(link)}" rel="noopener noreferrer" target="_blank">{where}</a>'
-            if isinstance(link, str) and link.startswith("https://") else f'<span class="pr-path{tone}">{where}</span>'
+            f'<a class="pr-link" href="{esc(link)}" rel="noopener noreferrer" target="_blank">{where}</a>'
+            if isinstance(link, str) and link.startswith("https://") else f'<span class="pr-path">{where}</span>'
         )
         if f.get("side") == "old":
             loc += '<span class="vc-badge legacy">removed side</span>'
@@ -448,10 +574,10 @@ class PRReviewPage(Page):
             pills += '<span class="vc-badge test">test</span>'
         if f.get("about_comment"):
             pills += '<span class="vc-badge comment">comment</span>'
-        diff = f'<div class="pr-diff"><div class="pr-loc">{loc}</div><div class="pr-pills">{pills}</div>{code}</div>'
+        diff = f'<div class="pr-diff"><div class="pr-loc">{loc}</div>{code}</div>'
+        title = f'<div class="pr-why">{esc(one_line(f["why"]))}</div>' if f.get("why") else ""
+        heading = f'<div class="pr-head">{title}<div class="pr-pills">{pills}</div></div>'
         parts = []
-        if f.get("why"):
-            parts.append(f'<div class="pr-why">{esc(one_line(f["why"]))}</div>')
 
         def reply(cls, head, body, opened=False):
             return (
@@ -462,9 +588,11 @@ class PRReviewPage(Page):
         def text(t):
             return f'<div class="pr-text">{inline_md(t)}</div>'
 
+        parts.append(self.explanation_block(f["explanation"], text))
         if f.get("suggestion"):
-            parts.append(reply("suggestion", "Suggestion", text(f["suggestion"]), opened=True))
-        parts.append(reply("details", "Details", text(f["comment"])))
+            parts.append(reply("suggestion", "Suggestion", text(f["suggestion"])))
+        if f.get("details"):
+            parts.append(reply("details", "Details", block_md(f["details"])))
         if f.get("evidence"):
             parts.append(reply("evidence", "Evidence", text(f["evidence"])))
         meta = []
@@ -491,7 +619,7 @@ class PRReviewPage(Page):
             parts.append(f'<div class="pr-meta">{"".join(meta)}</div>')
         refuted = " refuted" if verdict == "refuted" else ""
         return (
-            f'<article class="pr-fx {sev}{refuted}">{diff}'
+            f'<article class="pr-fx {sev}{refuted}">{heading}{diff}'
             f'<div class="pr-body"><div class="pr-main">{"".join(parts)}</div></div></article>'
         )
 

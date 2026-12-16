@@ -20,7 +20,7 @@ your finding; you never remove it.
   finding out of `<review dir>/collected.json` (for example
   `jq '.findings[] | select(.id == "<id>")' <review dir>/collected.json`) and do
   not read any other finding. It has `id`, `agent`, `sourcefile`, `line`,
-  `comment`, `evidence`, `location`. Reviewers give no severity; you do.
+  `explanation` (`if`, `then`, optional `was`), `details`, `evidence`, `location`. Reviewers give no severity; you do.
 - `<review dir>/review.json`: `workspace.path` (a read-only jj workspace at the
   PR head), `pr.base_sha`, `pr.title`, `pr.body`.
 - Code, read at the cited places only: files under `workspace.path`, and the
@@ -28,9 +28,11 @@ your finding; you never remove it.
 
 ## Do
 
-1. **Split.** Break the finding's `comment` into its distinct factual
-   statements about the code. Usually one to three: each checkable assertion is
-   its own claim. A finding that mixes a true observation with a wrong detail
+1. **Split.** Break the finding's `explanation` into its distinct factual
+   statements about the code: its `if`, its `then`, and its `was` when
+   present, each split further when it holds more than one checkable assertion.
+   Do not check `details`; it is the reviewer's supporting prose.
+   Usually two or three claims: each checkable assertion is its own claim. A finding that mixes a true observation with a wrong detail
    must not be judged as one lump. Then add one scope claim for the whole
    finding: "the defect is absent from the code at `base_sha`, or the PR's
    change caused it."

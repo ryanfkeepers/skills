@@ -104,7 +104,6 @@
                   "source": "q := fmt.Sprintf(\"SELECT * FROM transfers WHERE account = '%s'\", r.URL.Query().Get(\"account\"))\nrows, err := h.db.Query(q)",
                   "sourcefile": "internal/transfer/handler.go",
                   "line": 61,
-                  "comment": "The `account` query parameter is placed **straight into the SQL text**. A caller can send a value that ends the string and appends their own statement.",
                   "severity": "alarm",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-2d9e08e44543ad71350847060e55fd5b2ae5e72abf338e272930e21cf8dbc2b1R61-R62",
                   "location": "verified",
@@ -154,7 +153,11 @@
                       }
                     ]
                   },
-                  "why": "Unvalidated input reaches the SQL query"
+                  "why": "Unvalidated input reaches the SQL query",
+                  "explanation": {
+                    "if": "the `account` query parameter is placed **straight into the SQL text**",
+                    "then": "a caller can end the string and append their own statement"
+                  }
                 }
               ]
             }
@@ -173,7 +176,6 @@
                   "source": "total += amt.Cents / 100",
                   "sourcefile": "internal/transfer/ledger.go",
                   "line": 118,
-                  "comment": "**Integer division drops the cents** on every transfer before they are summed. A batch of small transfers can report a total well below the true amount.",
                   "severity": "alarm",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR118",
                   "location": "verified",
@@ -187,7 +189,12 @@
                       "id": "code-review-1"
                     }
                   ],
-                  "why": "Integer division drops cents on every transfer"
+                  "why": "Integer division drops cents on every transfer",
+                  "explanation": {
+                    "if": "each amount is **divided by 100 before it is summed**",
+                    "then": "a batch of small transfers reports a total well below the true amount"
+                  },
+                  "details": "The truncation happens per transfer, so the error grows with batch size.\n\n| Batch | True total | Reported |\n|---|---|---|\n| 3 x 0.99 | 2.97 | 0.00 |\n| 100 x 0.50 | 50.00 | 0.00 |\n\nSumming cents first and dividing once removes the loss."
                 }
               ]
             }
@@ -206,7 +213,6 @@
                   "source": "total += amt.Cents / 100",
                   "sourcefile": "internal/transfer/ledger.go",
                   "line": 118,
-                  "comment": "Cents are divided by 100 before they are added, which truncates each amount.",
                   "severity": "alarm",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR118",
                   "location": "verified",
@@ -219,7 +225,11 @@
                       "id": "correctness-1"
                     }
                   ],
-                  "why": "Division truncates each amount before summing"
+                  "why": "Division truncates each amount before summing",
+                  "explanation": {
+                    "if": "cents are divided by 100 before they are added",
+                    "then": "each amount is truncated before the sum"
+                  }
                 }
               ]
             }
@@ -245,7 +255,6 @@
                   "source": "if token == \"\" {\n\treturn nil // anonymous reads allowed\n}",
                   "sourcefile": "internal/transfer/auth.go",
                   "line": 34,
-                  "comment": "A request with **no token is treated as allowed**. The earlier code rejected it with a `401`.",
                   "severity": "worry",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-8985d32b8436c11fb5d36378d615f7f2a54efef735467a2987128e26c4f2eca9R34-R36",
                   "location": "verified",
@@ -253,7 +262,11 @@
                   "suggestion": "Return an unauthorized error when the token is empty, unless anonymous reads are a deliberate product decision.",
                   "verdict": "unproven",
                   "reason": "no caller was found that reaches this path without a token, but middleware order was not checked",
-                  "why": "A request with no token is allowed"
+                  "why": "A request with no token is allowed",
+                  "explanation": {
+                    "if": "a request carries **no token**",
+                    "then": "it is treated as allowed instead of rejected"
+                  }
                 }
               ]
             }
@@ -279,14 +292,19 @@
                   "source": "func (s *Store) Balance(ctx context.Context, id string) (int64, error) {",
                   "sourcefile": "internal/store/accounts.go",
                   "line": 77,
-                  "comment": "`Balance` now returns **cents instead of whole units**. The `reports` package and two exporters call it and still treat the value as whole units.",
                   "severity": "bother",
                   "link": "https://github.com/acme/ledger/blob/9f3c1a7be04d52c8a1f6d3b97e20c4f58a6b1d03/internal/store/accounts.go#L77",
                   "location": "verified",
                   "evidence": "reports/summary.go:52 formats the result as dollars with no conversion.",
                   "verdict": "confirmed",
                   "reason": "the caller at reports/summary.go:52 was read and has no conversion",
-                  "why": "Callers still treat the changed return value as whole units"
+                  "why": "Callers still treat the changed return value as whole units",
+                  "explanation": {
+                    "if": "`Balance` now returns **cents instead of whole units**",
+                    "then": "the `reports` package and two exporters still read the value as whole units",
+                    "was": "`Balance` returned whole units"
+                  },
+                  "details": "Callers found:\n\n- `reports.Summary` formats the value as dollars\n- `export/csv.go` writes it unscaled\n- `export/xlsx.go` writes it unscaled\n\n```mermaid\nflowchart LR\n  Balance --> reports.Summary\n  Balance --> csv[export/csv]\n  Balance --> xlsx[export/xlsx]\n```"
                 }
               ]
             }
@@ -312,12 +330,15 @@
                   "source": "return fmt.Errorf(\"transfer failed\")",
                   "sourcefile": "internal/transfer/ledger.go",
                   "line": 152,
-                  "comment": "The error drops the account and the underlying cause, so a failed batch cannot be traced from logs.",
                   "severity": "nit",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR152",
                   "location": "verified",
                   "suggestion": "Wrap the cause with %w and include the account id.",
-                  "why": "Error loses the account and underlying cause"
+                  "why": "Error loses the account and underlying cause",
+                  "explanation": {
+                    "if": "the error drops the account and the underlying cause",
+                    "then": "a failed batch cannot be traced from logs"
+                  }
                 },
                 {
                   "id": "correctness-4",
@@ -325,13 +346,16 @@
                   "source": "// total is in whole dollars",
                   "sourcefile": "internal/transfer/ledger.go",
                   "line": 110,
-                  "comment": "The comment says the total is in whole dollars, but the field holds cents.",
                   "severity": "nit",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR110",
                   "location": "verified",
                   "about_comment": true,
                   "suggestion": "Say the total is in cents.",
-                  "why": "Comment names the wrong unit"
+                  "why": "Comment names the wrong unit",
+                  "explanation": {
+                    "if": "the comment says the total is in whole dollars while the field holds cents",
+                    "then": "the next reader will scale the value wrongly"
+                  }
                 }
               ]
             }
@@ -350,12 +374,15 @@
                   "source": "t.Skip(\"flaky\")",
                   "sourcefile": "internal/transfer/handler_test.go",
                   "line": 20,
-                  "comment": "A test that covers the new handler is skipped in this change.",
                   "severity": "nit",
                   "link": "https://github.com/acme/ledger/blob/9f3c1a7be04d52c8a1f6d3b97e20c4f58a6b1d03/internal/transfer/handler_test.go#L20",
                   "location": "unverified",
                   "test": true,
-                  "why": "A skipped test leaves the new handler uncovered"
+                  "why": "A skipped test leaves the new handler uncovered",
+                  "explanation": {
+                    "if": "the test that covers the new handler is skipped",
+                    "then": "the handler ships with no coverage"
+                  }
                 }
               ]
             }
@@ -381,7 +408,6 @@
                   "source": "for i := 0; i <= len(batch); i++ {",
                   "sourcefile": "internal/transfer/ledger.go",
                   "line": 140,
-                  "comment": "The loop bound includes `len(batch)`, so the last iteration **reads past the end of the slice**.",
                   "severity": "worry",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR140",
                   "location": "adjusted",
@@ -389,7 +415,11 @@
                   "verdict": "refuted",
                   "reason": "the slice is indexed as batch[i-1], so the bound is correct",
                   "cause": "incorrect",
-                  "why": "Loop bound reads past the end of the slice"
+                  "why": "Loop bound reads past the end of the slice",
+                  "explanation": {
+                    "if": "the loop bound includes `len(batch)`",
+                    "then": "the last iteration **reads past the end of the slice**"
+                  }
                 }
               ]
             }

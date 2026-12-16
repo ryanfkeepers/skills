@@ -52,8 +52,23 @@ against the code, so pass them through as given.
   file but no line, find the line by reading the file. An issue you cannot
   place on a file and line goes in `summary`, not `findings`.
 - `why`: 10 words or fewer on why the skill raised it, for a reader skimming.
-- `comment`: its explanation, 3 sentences at most. Write resources, identifiers and paths in backticks (`internal/store/accounts.go`, `Balance`, `ReportTemplate.Manage`) and put the one thing the reader must not miss in **bold**. Only backticks and `**bold**` are rendered; use no other markup. `suggestion`: its fix, 3
-  sentences at most, or leave it out.
+- `explanation` is the standard way every finding is described, an `if`/`then`
+  statement and, only when needed, `was`. Each part is one sentence, at most.
+  `if` is the cause, `then` is the consequence. `was` says what the changed or
+  removed thing used to do, and is left out when `if` already explains the
+  change. Write resources, identifiers and paths in backticks and put the one
+  thing the reader must not miss in **bold**; only backticks and `**bold**` are
+  rendered in these three parts. Examples:
+  - `if`: "`foo.yes` gets replaced by `bar.yes`" / `then`: "the lower-level `foo.close` never gets called"
+  - `if`: "no test is added to cover a nil case" / `then`: "the caller might panic when `a.b` is nil"
+  - `if`: "this comment gets removed" / `then`: "future callers won't be aware of invariant `qux`" / `was`: "explained an out-of-code assumption about `qux` state"
+- `suggestion`: its fix, 3 sentences at most, or leave it out.
+- `details` is optional supporting prose, 10 sentences at most, for what
+  `explanation` cannot hold. It may use `-` lists, pipe tables, fenced code and
+  a ```` ```mermaid ```` block when a picture is clearer. The reader sees it
+  collapsed and a later step does not check it, so the claim itself belongs in
+  `explanation`.
+  Put anything the skill said that does not fit `explanation` here.
 - No `severity`: leave out any rating the skill gave. A later step rates every
   finding.
 
@@ -64,7 +79,8 @@ Write one JSON object to `<review dir>/findings/generic.json`:
 ```json
 {"agent": "generic", "status": "done", "summary": "<one line>",
  "findings": [{"source": "...", "sourcefile": "<repo-relative path>", "line": 1,
-   "side": "new", "why": "...", "comment": "...", "suggestion": "...", "evidence": "..."}]}
+   "side": "new", "why": "...", "explanation": {"if": "...", "then": "..."},
+   "details": "...", "suggestion": "...", "evidence": "..."}]}
 ```
 
 Never write `link` or `id`. No issues: `findings` is empty with status `done`.
