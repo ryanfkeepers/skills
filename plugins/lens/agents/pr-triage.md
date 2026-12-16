@@ -40,13 +40,16 @@ your finding; you never remove it.
    in one call carrying all its code claims and the scope claim, each with its
    internal references: the finding's `evidence` and the cited place as an
    absolute path (`<workspace.path>/<sourcefile>:<line>`). The validator returns
-   `CONFIRMED`, `INCONSISTENT` or `UNPROVEN` for each claim.
+   `CONFIRMED`, `INCONSISTENT` or `UNPROVEN` for each claim. Wait for the
+   validator to finish and close before you read its result or go on; never
+   write the verdict while a validator is still running.
 3. **Check again before a claim fails.** For every claim the validator marked
    `INCONSISTENT`, send that claim once more to the validator with the Agent
    tool's `model` set to `sonnet`; the first call ran on the validator's own
    model. The claim fails only when both calls say `INCONSISTENT`. When the
    second call says `CONFIRMED` or `UNPROVEN`, the claim is unproven. A wrong
    call here hides a real problem from the reader, so one reading is not enough.
+   Wait for every second-check call to finish and close before the verdict.
 4. **Verdict**, from the code claims (not the scope claim):
    - every claim `CONFIRMED`: `confirmed`.
    - every claim failed: `refuted`.

@@ -51,7 +51,9 @@ Use the first reviewer that is available and runs successfully.
    `model` set to a Claude model **different from the one running this
    session** (`opus` if you are Sonnet, `sonnet` otherwise), and give it the
    same prompt and diff, prefixed with "You are an adversarial reviewer. Assume
-   the change is wrong and try to break it."
+   the change is wrong and try to break it." Wait for that agent to finish and
+   close before you read its result; never write the findings envelope while it
+   is still running.
 
 When every available reviewer fails, write status `failed` with the reason in
 `summary`.
