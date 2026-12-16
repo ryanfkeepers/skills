@@ -24,9 +24,9 @@ Two reviewers instead of a dozen, for a change that is not a PR yet. The
 controller runs `keepers:load` on the target ("current revision", a change id,
 a revset, a PR URL) to settle what it is, then `prctl.py prepare-local` makes
 a read-only jj workspace at the head of that revision in the repo you are in
-(no clone, no graph), or `prepare --pr ... --only generic,adversarial` does
-the same for a PR. `pr-generic` and `pr-adversarial` run in parallel, `pr-triage`
-checks the findings, and `visualize:pr-review` renders the same page as
+(no clone), or `prepare --pr ... --only generic,adversarial` does
+the same for a PR. `pr-generic` and `pr-adversarial` run in parallel, one `pr-triage`
+agent per finding checks the findings, and `visualize:pr-review` renders the same page as
 `review-stack`, without GitHub links for a local revision. Any constraints in the
 request ("pay particular attention to the new API") are stored as `focus` in
 `review.json` and given to both reviewers.
@@ -39,28 +39,26 @@ its base branches down to trunk and the user confirms the PRs found), a list of
 PRs, or a jj revset or bookmarks. The range is folded into one diff from the
 bottom's trunk-side base to the top head, and every reviewer reads that single
 view. A single PR is a stack of one. A revset range is reviewed in the repo you
-are in, with no clone or graph (`prepare-local --full`), so decoherence reports
-itself not applicable.
+are in, with no clone (`prepare-local --full`).
 
 Separate from the pipeline: no run, no `lensctl`. `scripts/prctl.py prepare`
 makes a managed jj clone of the PRs' repo under `~/.claude/lens/gh-<owner>-<repo>/`
-with a graph tracking trunk, a head workspace at the top head, and a
-trunk-versus-head snapshot pair. The controller then starts every reviewer at once:
+with a head workspace at the top head. The controller then starts every reviewer at once:
 
 - `pr-lens` once per lens (blast-radius, concurrency, correctness,
   error-contract, failure-modes, integration-correctness, performance,
   reuse-helpers, security, code-trim, and conventions when the repo has a
   conventions core), each loading `review-rules/<lens>.md`;
-- `pr-decoherence` (the coherence report on the two graphs), `pr-generic`
-  (the built-in code-review skill), and `pr-adversarial` (crush, else codex,
-  else a different Claude model).
+- `pr-generic` (the built-in code-review skill) and `pr-adversarial` (crush,
+  else codex, else a different Claude model).
 
 Each returns an envelope `{agent, status, summary, findings}`. `prctl collect`
 checks every finding's line against the head commit and builds its link,
-`pr-triage` splits each finding into its claims, checks them with the
-validator (a second check, on a different model, before a claim counts as
-wrong), and marks each finding confirmed, partly confirmed, unproven or
-refuted (it drops none), and `visualize:pr-review` renders Alarms, Worries, Bothers, Nits
+one fresh `pr-triage` agent per finding splits it into its claims, checks them
+with the validator (a second check, on a different model, before a claim counts
+as wrong), and marks it confirmed, partly confirmed, unproven or refuted,
+`prctl triage-merge` gathers the rows into one file and links findings from
+different reviewers at the same file and line (nothing is dropped), and `visualize:pr-review` renders Alarms, Worries, Bothers, Nits
 and Refuted tabs with an inner tab per reviewer that has something there, and a
 notice above them when a reviewer failed. The run stops there and waits for
 the user.

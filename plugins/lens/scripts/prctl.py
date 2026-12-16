@@ -4,20 +4,20 @@
 the reviewed change is then the whole range, trunk-side base to top head, never a PR at a time.
 
 quick-review reuses everything below with a restricted roster (`prepare --only`) or, for a revision or a
-revset range with no PR, `prepare-local`, which reviews it in the repo it runs in and builds no clone or graph.
+revset range with no PR, `prepare-local`, which reviews it in the repo it runs in and builds no clone.
 
 The review-stack controller only coordinates. This script does everything that has
-a right answer: clones the PR's repo, keeps its graph current, makes a jj
+a right answer: clones the PR's repo, makes a jj
 workspace at the PR head, lists the reviewers to dispatch, collects and checks
 what they return, and writes the spec that visualize-pr-review renders.
 
 Layout, under ~/.claude/lens/ (override with LENS_HOME), never inside any repo:
 
   gh-<owner>-<repo>/repo/            managed jj clone
-  gh-<owner>-<repo>/graph/core/      graph tracking trunk (same layout as lensctl's)
   gh-<owner>-<repo>/conventions/     optional conventions core, placed by the user
-  gh-<owner>-<repo>/prs/<n>-<head7>/ one review (<bottom>to<top>-<head7> for a stack): review.json, diff.patch, snapshot/,
-                                     workspace/, findings/, collected.json, triaged.json
+  gh-<owner>-<repo>/prs/<n>-<head7>/ one review (<bottom>to<top>-<head7> for a stack): review.json, diff.patch,
+                                     workspace/, findings/, collected.json, triage/<id>.json (one row per
+                                     finding, from one pr-triage agent each), triaged.json (the rows merged)
 
 All output is compact JSON; a failure prints {"error": ...} and exits 1.
 """
@@ -32,7 +32,6 @@ import tempfile
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import coherence  # noqa: E402
 import cores  # noqa: E402
 
 PLUGIN = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -64,13 +63,11 @@ LENS_REVIEWERS = [
 ]
 CONVENTIONS = ("conventions", "Conventions")
 OTHER_REVIEWERS = [
-    ("decoherence", "Decoherence", "lens:pr-decoherence"),
     ("generic", "Code review", "lens:pr-generic"),
     ("adversarial", "Outside review", "lens:pr-adversarial"),
 ]
 
-# a revision has no graph: the quick review runs just these two; --full adds the lenses, and decoherence
-# reports itself not applicable
+# the quick review of a revision runs just these two; --full adds the lenses
 LOCAL_REVIEWERS = ("generic", "adversarial")
 
 PR_URL = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/(\d+)(?:[/?#].*)?$")
@@ -595,14 +592,49 @@ def cmd_collect(rdir):
     collected = {"agents": agents, "findings": findings, "warnings": warnings}
     path = os.path.join(rdir, "collected.json")
     cores.write_json(path, collected)
+    stale = os.path.join(rdir, TRIAGE_DIR)
+    if os.path.isdir(stale):
+        shutil.rmtree(stale)
     return {
         "collected": path,
         "agents": len(agents),
         "findings": len(findings),
+        "ids": [f["id"] for f in findings],
         "failed": [a["key"] for a in agents if a["status"] == "failed"],
         "unverified": sum(1 for f in findings if f["location"] == "unverified"),
         "warnings": warnings,
     }
+
+
+# ---- triage ----------------------------------------------------------------
+
+TRIAGE_DIR = "triage"
+
+
+def cmd_triage_merge(rdir):
+    """Merge the per-finding rows the pr-triage agents wrote into triaged.json.
+
+    Findings from different reviewers at the same file and line are linked as `also_found_by`."""
+    path = os.path.join(rdir, "collected.json")
+    if not os.path.isfile(path):
+        raise PrError(f"no collected.json at {rdir}: run `collect` first")
+    findings = cores.read_json(path)["findings"]
+    by_place = {}
+    for f in findings:
+        by_place.setdefault((f["sourcefile"], f["line"]), []).append(f)
+    rows, missing, warnings = [], [], []
+    for f in findings:
+        raw, problem = read_json_file(os.path.join(rdir, TRIAGE_DIR, f"{f['id']}.json"))
+        if problem or not isinstance(raw, dict):
+            missing.append(f["id"])
+            if problem != "no result":
+                warnings.append(f"{f['id']}: triage row ignored: {problem or 'expected an object'}")
+            continue
+        also = [o["id"] for o in by_place[(f["sourcefile"], f["line"])] if o["agent"] != f["agent"]]
+        rows.append(dict(raw, id=f["id"], also_found_by=also))
+    out = os.path.join(rdir, "triaged.json")
+    cores.write_json(out, {"verdicts": rows})
+    return {"triaged": out, "rows": len(rows), "missing": missing, "warnings": warnings}
 
 
 # ---- compose ---------------------------------------------------------------
@@ -916,16 +948,6 @@ def resolve_head(clone, meta, remote):
             "a merged or closed PR whose branch was deleted cannot be reviewed")
 
 
-def ensure_core_graph(clone, home, slug):
-    """Build the core graph at trunk, or move it forward to trunk. The caller holds the lock."""
-    paths = cores.graph_paths(home, slug)
-    trunk = cores.commit_of(clone, "trunk()")
-    current = cores.read_text(paths["commit"]) if cores.core_graph_present(home, slug) else None
-    if current != trunk and (current is None or cores.is_ancestor(clone, current, trunk)):
-        cores.advance_core_graph(clone, paths, trunk)
-    return paths, cores.read_text(paths["commit"])
-
-
 def add_workspace(clone, name, commit, path):
     """A jj workspace at commit; a stale record of the same name from a deleted directory is forgotten first."""
     cores.runner(["jj", "--no-pager", "-R", clone, "workspace", "forget", name])
@@ -937,29 +959,6 @@ def forget_workspace(clone, name, path):
     if os.path.isdir(path):
         shutil.rmtree(path)
     return code == 0
-
-
-def build_snapshots(clone, home, slug, rdir, ws_path, base_commit, base_name):
-    snap = os.path.join(rdir, "snapshot")
-    if os.path.isfile(os.path.join(snap, "live", "graph.json")) and os.path.isfile(os.path.join(snap, "core_commit")):
-        return snap, cores.read_text(os.path.join(snap, "core_commit"))
-    if os.path.exists(snap):
-        shutil.rmtree(snap)
-    with cores.locked(home, slug):
-        paths, core_commit = ensure_core_graph(clone, home, slug)
-        shutil.copytree(paths["out"], os.path.join(snap, "base"))
-    if core_commit != base_commit:
-        base_ws = os.path.join(rdir, "base-workspace")
-        add_workspace(clone, base_name, base_commit, base_ws)
-        try:
-            cores.graphify_update(base_ws, os.path.join(snap, "base"))
-        finally:
-            forget_workspace(clone, base_name, base_ws)
-    shutil.copytree(os.path.join(snap, "base"), os.path.join(snap, "live"))
-    cores.graphify_update(ws_path, os.path.join(snap, "live"))
-    with open(os.path.join(snap, "core_commit"), "w") as f:
-        f.write(core_commit + "\n")
-    return snap, core_commit
 
 
 def pr_diff(url, clone, base_commit, head_commit, stacked=False):
@@ -1102,19 +1101,6 @@ def cmd_prepare(urls, only=None, focus=""):
     with open(diff_path) as f:
         diff = parse_diff(f.read())
 
-    # graphify cannot build a graph for a repo with no code it reads (docs-only, an unsupported
-    # language); the review goes on without one rather than failing
-    graph_error = None
-    if only and "decoherence" not in only:
-        snap, core_commit, graph_error = None, None, "not built: none of the reviewers in this review reads a graph"
-    else:
-        try:
-            snap, core_commit = build_snapshots(clone, home, slug, rdir, ws_path, base_commit, ws_name + "-base")
-        except cores.CoreError as e:
-            if "graphify" not in str(e):
-                raise
-            shutil.rmtree(os.path.join(rdir, "snapshot"), ignore_errors=True)
-            snap, core_commit, graph_error = None, None, str(e)
     changed = sorted(set(diff["new"]) | set(diff["old"]) | diff["deleted"])
     pr = {
         "url": meta.get("url") or url, "owner": owner, "repo": repo, "number": number,
@@ -1143,13 +1129,6 @@ def cmd_prepare(urls, only=None, focus=""):
         "slug": slug,
         "workspace": {"path": ws_path, "name": ws_name},
         "diff": diff_path,
-        "snapshot": None if snap is None else {
-            "base": os.path.join(snap, "base", "graph.json"),
-            "live": os.path.join(snap, "live", "graph.json"),
-            "live_out": os.path.join(snap, "live"),
-            "core_commit": core_commit,
-        },
-        "graph_error": graph_error,
         "conventions": cores.resolve(home, slug, "conventions", changed),
         "findings_dir": os.path.join(rdir, "findings"),
         "plugin": PLUGIN,
@@ -1161,7 +1140,7 @@ def cmd_prepare(urls, only=None, focus=""):
 
 
 def cmd_prepare_local(rev, focus="", full=False):
-    """Prepare a review of a revision in the repo the command runs in, with no PR, clone or graph.
+    """Prepare a review of a revision in the repo the command runs in, with no PR or clone.
 
     The reviewed change is heads(rev); its base is where the range's roots branch from. A read-only jj
     workspace at the head gives the reviewers a tree to read, and cleanup forgets it again."""
@@ -1208,8 +1187,6 @@ def cmd_prepare_local(rev, focus="", full=False):
         "slug": slug,
         "workspace": {"path": ws_path, "name": ws_name},
         "diff": diff_path,
-        "snapshot": None,
-        "graph_error": "not built: a local revision review reads no graph",
         "conventions": [],
         "findings_dir": os.path.join(rdir, "findings"),
         "plugin": PLUGIN,
@@ -1225,30 +1202,10 @@ def cmd_agents(rdir):
     return {"agents": agent_roster(load_review(rdir), check_rules=True)}
 
 
-def cmd_coherence(rdir):
-    review = load_review(rdir)
-    snap = review["snapshot"]
-    if not snap:
-        raise PrError(f"this review has no graph: {review.get('graph_error') or 'it was not built'}")
-    workdir = os.path.join(rdir, "coherence-work")
-    if os.path.isdir(workdir):
-        shutil.rmtree(workdir)
-    out = coherence.full_report(snap["base"], snap["live"], review["workspace"]["path"], workdir)
-    path = os.path.join(rdir, "coherence.json")
-    cores.write_json(path, out)
-    return {"report": path, "findings": len(out["findings"]), "signals": out["signals"]}
-
-
 def cmd_cleanup(rdir):
     review = load_review(rdir)
     ws = review["workspace"]
     forgotten = forget_workspace(review["repo"], ws["name"], ws["path"])
-    base_ws = os.path.join(rdir, "base-workspace")
-    if os.path.isdir(base_ws):
-        shutil.rmtree(base_ws)
-    work = os.path.join(rdir, "coherence-work")
-    if os.path.isdir(work):
-        shutil.rmtree(work)
     return {"cleaned": rdir, "workspace_forgotten": forgotten}
 
 
@@ -1263,13 +1220,13 @@ def build_parser():
     s = sub.add_parser("prepare")
     s.add_argument("--pr", required=True, action="append",
                    help="https://github.com/<owner>/<repo>/pull/<n>; repeat for each PR of one stack")
-    s.add_argument("--only", help="comma list of reviewers to run (generic, adversarial, decoherence); default all")
+    s.add_argument("--only", help="comma list of reviewers to run (generic, adversarial); default all")
     s.add_argument("--focus", default="", help="what the user asked the reviewers to look at closely")
     s = sub.add_parser("prepare-local")
     s.add_argument("--rev", required=True, help="a jj revset naming the change, in the current repo")
     s.add_argument("--full", action="store_true", help="run every lens reviewer, not just the quick pair")
     s.add_argument("--focus", default="", help="what the user asked the reviewers to look at closely")
-    for name in ("agents", "coherence", "collect", "cleanup"):
+    for name in ("agents", "collect", "triage-merge", "cleanup"):
         sub.add_parser(name).add_argument("--review", required=True, help="the review directory prepare printed")
     s = sub.add_parser("compose")
     s.add_argument("--review", required=True)
@@ -1288,10 +1245,10 @@ def main(argv=None):
             out = cmd_prepare_local(a.rev, a.focus, a.full)
         elif a.cmd == "agents":
             out = cmd_agents(a.review)
-        elif a.cmd == "coherence":
-            out = cmd_coherence(a.review)
         elif a.cmd == "collect":
             out = cmd_collect(a.review)
+        elif a.cmd == "triage-merge":
+            out = cmd_triage_merge(a.review)
         elif a.cmd == "compose":
             out = cmd_compose(a.review, a.out)
         else:

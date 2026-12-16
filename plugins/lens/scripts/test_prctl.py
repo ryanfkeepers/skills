@@ -221,10 +221,11 @@ class PureTest(unittest.TestCase):
         review = {"plugin": "/p", "conventions": []}
         keys = [a["key"] for a in prctl.agent_roster(review)]
         self.assertEqual(keys[:3], ["blast-radius", "concurrency", "correctness"])
-        self.assertEqual(keys[9:], ["code-trim", "decoherence", "generic", "adversarial"])
-        self.assertEqual(len(keys), 13)
+        self.assertEqual(keys[9:], ["code-trim", "generic", "adversarial"])
+        self.assertEqual(len(keys), 12)
+        self.assertNotIn("decoherence", keys)
         with_core = prctl.agent_roster({"plugin": "/p", "conventions": ["/c/code.md"]})
-        self.assertEqual([a["key"] for a in with_core][10:], ["conventions", "decoherence", "generic", "adversarial"])
+        self.assertEqual([a["key"] for a in with_core][10:], ["conventions", "generic", "adversarial"])
         first = with_core[0]
         self.assertEqual((first["agent"], first["params"]), ("lens:pr-lens", {
             "lens": "blast-radius", "rules": "/p/review-rules/blast-radius.md"}))
@@ -237,7 +238,7 @@ class PureTest(unittest.TestCase):
         with self.assertRaises(prctl.PrError):
             prctl.agent_roster({"plugin": plugin}, check_rules=True)
         plugin = self.plugin_dir(keys)
-        self.assertEqual(len(prctl.agent_roster({"plugin": plugin}, check_rules=True)), 13)
+        self.assertEqual(len(prctl.agent_roster({"plugin": plugin}, check_rules=True)), 12)
 
     # ---- summary ---------------------------------------------------------
 
@@ -276,7 +277,6 @@ class ReviewFixture(unittest.TestCase):
             "pr": self.pr, "dir": self.rdir, "repo": os.path.join(self.tmp.name, "clone"),
             "repo_home": self.tmp.name, "slug": "gh-o-r", "workspace": {"path": self.ws, "name": "n"},
             "diff": os.path.join(self.rdir, "diff.patch"),
-            "snapshot": {"base": "b", "live": "l", "live_out": "o", "core_commit": "c"},
             "conventions": [], "findings_dir": os.path.join(self.rdir, "findings"), "plugin": "/p",
         }
         with open(self.review["diff"], "w") as f:
@@ -411,7 +411,7 @@ class CollectTest(ReviewFixture):
         return [f for f in self.collected["findings"] if f["agent"] == key]
 
     def test_every_roster_agent_is_reported_with_failures_distinct_from_clean(self):
-        self.assertEqual(len(self.collected["agents"]), 13)
+        self.assertEqual(len(self.collected["agents"]), 12)
         self.assertEqual(self.agent("correctness")["status"], "done")
         self.assertEqual(self.agent("code-trim")["status"], "not_applicable")
         self.assertEqual((self.agent("concurrency")["status"], self.agent("concurrency")["summary"]), ("failed", "no result"))
@@ -461,7 +461,7 @@ class CollectTest(ReviewFixture):
         self.assertTrue(all("severity" not in f for f in self.collected["findings"]))
         self.assertEqual(self.out["findings"], 6)
         self.assertEqual(self.out["unverified"], 2)
-        self.assertEqual(self.out["agents"], 13)
+        self.assertEqual(self.out["agents"], 12)
         self.assertNotIn("by_severity", self.out)
 
 
@@ -605,7 +605,7 @@ class ComposeTest(ReviewFixture):
         roster = spec["overview"]["blocks"][0]
         self.assertEqual(roster["type"], "roster")
         by_key = {a["key"]: a for a in roster["agents"]}
-        self.assertEqual(len(by_key), 13)
+        self.assertEqual(len(by_key), 12)
         self.assertEqual(by_key["generic"]["status"], "done")
         self.assertEqual(by_key["concurrency"]["status"], "failed")
         self.assertEqual(set(by_key["security"]), {"key", "title", "status", "summary", "counts"})
@@ -719,6 +719,67 @@ class ComposeTest(ReviewFixture):
             prctl.cmd_compose(self.rdir, self.out)
 
 
+class TriageMergeTest(ReviewFixture):
+    def setUp(self):
+        super().setUp()
+        self.write_envelope("security", {"agent": "security", "status": "done", "summary": "s", "findings": [
+            self.f(), self.f(source="var x = 1", line=3)]})
+        self.write_envelope("correctness", {"agent": "correctness", "status": "done", "summary": "c", "findings": [
+            self.f()]})
+        self.out = prctl.cmd_collect(self.rdir)
+        self.tdir = os.path.join(self.rdir, "triage")
+        os.makedirs(self.tdir)
+
+    def row(self, fid, **over):
+        cores.write_json(os.path.join(self.tdir, f"{fid}.json"),
+                         dict({"id": fid, "verdict": "confirmed", "severity": "worry", "reason": "ok"}, **over))
+
+    def merged(self):
+        res = prctl.cmd_triage_merge(self.rdir)
+        return res, {v["id"]: v for v in cores.read_json(os.path.join(self.rdir, "triaged.json"))["verdicts"]}
+
+    def test_collect_lists_the_ids_to_triage(self):
+        self.assertEqual(self.out["ids"], ["correctness-1", "security-1", "security-2"])
+
+    def test_collect_clears_rows_from_an_earlier_run(self):
+        self.row("security-1")
+        prctl.cmd_collect(self.rdir)
+        self.assertFalse(os.path.exists(self.tdir))
+
+    def test_rows_merge_and_same_place_findings_from_other_reviewers_link(self):
+        for fid in self.out["ids"]:
+            self.row(fid)
+        res, rows = self.merged()
+        self.assertEqual((res["rows"], res["missing"]), (3, []))
+        self.assertEqual(rows["security-1"]["also_found_by"], ["correctness-1"])
+        self.assertEqual(rows["correctness-1"]["also_found_by"], ["security-1"])
+        self.assertEqual(rows["security-2"]["also_found_by"], [])
+
+    def test_a_finding_with_no_row_is_reported_missing_and_kept_out(self):
+        self.row("security-1")
+        res, rows = self.merged()
+        self.assertEqual(set(rows), {"security-1"})
+        self.assertEqual(res["missing"], ["correctness-1", "security-2"])
+        self.assertEqual(res["warnings"], [])
+
+    def test_a_broken_row_is_missing_with_a_warning(self):
+        with open(os.path.join(self.tdir, "security-1.json"), "w") as f:
+            f.write("{not json")
+        res, rows = self.merged()
+        self.assertEqual(rows, {})
+        self.assertTrue(any("security-1" in w for w in res["warnings"]))
+
+    def test_the_row_takes_its_id_from_the_file_not_its_content(self):
+        self.row("security-1", id="correctness-1")
+        _, rows = self.merged()
+        self.assertEqual(set(rows), {"security-1"})
+
+    def test_merge_needs_collect_first(self):
+        os.remove(os.path.join(self.rdir, "collected.json"))
+        with self.assertRaises(prctl.PrError):
+            prctl.cmd_triage_merge(self.rdir)
+
+
 class FakeRunner:
     """Answers jj/gh calls from a table of (matcher, reply) and records every call."""
 
@@ -740,80 +801,9 @@ class FakeRunner:
         return [c for c in self.calls if all(w in c for w in words)]
 
 
-class SnapshotSequenceTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.home = os.path.join(self.tmp.name, "home")
-        self.clone = os.path.join(self.tmp.name, "clone")
-        os.makedirs(self.clone)
-        self.rdir = os.path.join(self.tmp.name, "r")
-        self.ws = os.path.join(self.rdir, "workspace")
-        os.makedirs(self.ws)
-        paths = cores.graph_paths(self.home, "gh-o-r")
-        os.makedirs(paths["out"])
-        with open(os.path.join(paths["out"], "graph.json"), "w") as f:
-            f.write("{}")
-        with open(paths["commit"], "w") as f:
-            f.write("core0\n")
-        self.paths = paths
-        self.runner = FakeRunner()
-        self.runner.on(lambda c: "log" in c and c[c.index("-r") + 1] == "trunk()", (0, "trunk1\n", ""))
-        self.runner.on(lambda c: "log" in c and "&" in c[c.index("-r") + 1], (0, "core0\n", ""))
-
-        def add(cmd):
-            os.makedirs(cmd[-1], exist_ok=True)
-            return 0, "", ""
-
-        self.runner.on(lambda c: "workspace" in c and "add" in c, add)
-        self.updates = []
-        self.real_runner, self.real_update = cores.runner, cores.graphify_update
-        cores.runner = self.runner
-        cores.graphify_update = self.fake_update
-        self.addCleanup(self.restore)
-
-    def restore(self):
-        cores.runner, cores.graphify_update = self.real_runner, self.real_update
-
-    def fake_update(self, target, out_dir):
-        os.makedirs(out_dir, exist_ok=True)
-        with open(os.path.join(out_dir, "graph.json"), "w") as f:
-            json.dump({"target": target}, f)
-        self.updates.append((target, out_dir))
-
-    def snapshot(self, base_commit):
-        return prctl.build_snapshots(self.clone, self.home, "gh-o-r", self.rdir, self.ws, base_commit, "pr-base")
-
-    def test_stale_core_advances_then_base_and_live_are_updated_in_order(self):
-        snap, core_commit = self.snapshot("base1")
-        self.assertEqual(core_commit, "trunk1")
-        self.assertEqual(self.updates, [
-            (self.paths["ws"], self.paths["out"]),
-            (os.path.join(self.rdir, "base-workspace"), os.path.join(snap, "base")),
-            (self.ws, os.path.join(snap, "live")),
-        ])
-        self.assertFalse(os.path.exists(os.path.join(self.rdir, "base-workspace")))
-        self.assertEqual(len(self.runner.seen("workspace", "forget", "pr-base")), 2)
-        self.assertEqual(len(self.runner.seen("workspace", "add", "pr-base")), 1)
-        for side in ("base", "live"):
-            self.assertTrue(os.path.isfile(os.path.join(snap, side, "graph.json")))
-
-    def test_a_core_already_at_the_base_needs_no_base_workspace(self):
-        _, core_commit = self.snapshot("trunk1")
-        self.assertEqual(core_commit, "trunk1")
-        self.assertEqual(self.runner.seen("workspace", "add", "pr-base"), [])
-        self.assertEqual([t for t, _ in self.updates], [self.paths["ws"], self.ws])
-
-    def test_a_finished_snapshot_is_reused(self):
-        self.snapshot("trunk1")
-        count = len(self.updates)
-        self.snapshot("trunk1")
-        self.assertEqual(len(self.updates), count)
-
-
 @unittest.skipUnless(HAS_JJ, "jj not installed")
 class PrepareTest(unittest.TestCase):
-    """prepare against real local jj repos standing in for GitHub; gh and graphify are faked."""
+    """prepare against real local jj repos standing in for GitHub; gh is faked."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -837,17 +827,15 @@ class PrepareTest(unittest.TestCase):
         self.metas = {}
         self.pr_list = []
         self.diff_reply = (1, "", "HTTP 406: diff too large")
-        self.updates = []
-        self.real = (cores.runner, cores.graphify_update, prctl.clone_url, os.environ.get("LENS_HOME"))
+        self.real = (cores.runner, prctl.clone_url, os.environ.get("LENS_HOME"))
         self.real_run = cores.run
         cores.runner = self.runner
-        cores.graphify_update = self.fake_update
         prctl.clone_url = lambda owner, repo: self.urls[owner]
         os.environ["LENS_HOME"] = self.home
         self.addCleanup(self.restore)
 
     def restore(self):
-        cores.runner, cores.graphify_update, prctl.clone_url, home = self.real
+        cores.runner, prctl.clone_url, home = self.real
         if home is None:
             os.environ.pop("LENS_HOME", None)
         else:
@@ -868,12 +856,6 @@ class PrepareTest(unittest.TestCase):
     @staticmethod
     def rev(repo, revset):
         return out_of(repo, "jj", "--no-pager", "log", "--no-graph", "-r", revset, "-T", "commit_id")
-
-    def fake_update(self, target, out_dir):
-        os.makedirs(out_dir, exist_ok=True)
-        with open(os.path.join(out_dir, "graph.json"), "w") as f:
-            json.dump({"target": target}, f)
-        self.updates.append((target, out_dir))
 
     def meta(self, **over):
         m = {"number": 5, "title": "Add B", "author": {"login": "al"}, "baseRefName": "main",
@@ -904,7 +886,7 @@ class PrepareTest(unittest.TestCase):
         self.current_meta = self.meta(**over)
         return prctl.cmd_prepare("https://github.com/o/r/pull/5")
 
-    def test_same_repo_pr_gets_a_clone_workspace_diff_and_snapshots(self):
+    def test_same_repo_pr_gets_a_clone_workspace_and_diff(self):
         review = self.prepare()
         pr = review["pr"]
         self.assertEqual((pr["head_sha"], pr["base_sha"]), (self.feat_id, self.base_id))
@@ -918,11 +900,8 @@ class PrepareTest(unittest.TestCase):
             diff = f.read()
         self.assertIn("+func B() {}", diff)
         self.assertIn("sp ace.go", prctl.parse_diff(diff)["new"])
-        paths = cores.graph_paths(self.home, "gh-o-r")
-        self.assertEqual(cores.read_text(paths["commit"]), self.base_id)
-        self.assertEqual(review["snapshot"]["core_commit"], self.base_id)
-        self.assertEqual([t for t, _ in self.updates], [paths["ws"], review["workspace"]["path"]])
-        self.assertTrue(os.path.isfile(review["snapshot"]["live"]))
+        self.assertNotIn("snapshot", review)
+        self.assertFalse(os.path.exists(cores.graph_paths(self.home, "gh-o-r")["out"]))
         self.assertEqual(review["conventions"], [])
         self.assertEqual(cores.read_json(os.path.join(review["dir"], "review.json")), review)
         self.assertEqual(cores.read_text(os.path.join(review["repo_home"], "default-branch")), "main")
@@ -940,27 +919,12 @@ class PrepareTest(unittest.TestCase):
         with open(review["diff"]) as f:
             self.assertEqual(f.read(), self.diff_reply[1] + "\n")
 
-    def test_a_repo_graphify_cannot_read_still_gets_a_review_without_a_graph(self):
-        def refuse(target, out_dir):
-            raise cores.CoreError(f"graphify update {target} failed: Nothing to update or rebuild failed")
-
-        cores.graphify_update = refuse
-        review = self.prepare()
-        self.assertIsNone(review["snapshot"])
-        self.assertIn("graphify update", review["graph_error"])
-        self.assertFalse(os.path.exists(os.path.join(review["dir"], "snapshot")))
-        self.assertTrue(os.path.isfile(review["diff"]))
-        with self.assertRaises(prctl.PrError):
-            prctl.cmd_coherence(review["dir"])
-
     def test_prepare_twice_reuses_everything(self):
         first = self.prepare()
-        count = len(self.updates)
         second = self.prepare()
         self.assertEqual(first, second)
-        self.assertEqual(len(self.updates), count)
 
-    def test_a_new_head_is_a_new_review_dir_and_the_core_stays_put(self):
+    def test_a_new_head_is_a_new_review_dir(self):
         first = self.prepare()
         self.write(self.origin, "a.go", "package a\nfunc A() {}\nfunc B() {}\nfunc C() {}\n")
         sh(self.origin, "jj", "commit", "-m", "more")
@@ -1188,14 +1152,13 @@ class LocalPrepareTest(unittest.TestCase):
         else:
             os.environ["LENS_HOME"] = home
 
-    def test_a_revision_gets_a_workspace_diff_and_no_graph(self):
+    def test_a_revision_gets_a_workspace_and_diff(self):
         review = prctl.cmd_prepare_local("@-", focus="  the new B func ")
         pr = review["pr"]
         self.assertEqual((pr["head_sha"], pr["base_sha"]), (self.feat_id, self.base_id))
         self.assertEqual((pr["title"], pr["body"], pr["repo"], pr["local"]), ("Add B", "Add B\n\nWhy B exists.", "my repo", True))
         self.assertEqual(review["focus"], "the new B func")
         self.assertEqual(review["only"], ["generic", "adversarial"])
-        self.assertIsNone(review["snapshot"])
         self.assertTrue(review["slug"].startswith("local-my-repo-"))
         with open(os.path.join(review["workspace"]["path"], "a.go")) as f:
             self.assertEqual(f.read().count("func B"), 1)
@@ -1211,13 +1174,12 @@ class LocalPrepareTest(unittest.TestCase):
         self.assertEqual(review["pr"]["base_sha"], self.base_id)
         self.assertEqual(review["pr"]["files"], 2)
 
-    def test_full_runs_the_lens_reviewers_too_with_no_graph(self):
+    def test_full_runs_the_lens_reviewers_too(self):
         review = prctl.cmd_prepare_local("@-", full=True)
         self.assertIsNone(review["only"])
         keys = [a["key"] for a in prctl.agent_roster(review)]
         self.assertIn("security", keys)
         self.assertIn("generic", keys)
-        self.assertIsNone(review["snapshot"])
         self.assertEqual([a["key"] for a in prctl.agent_roster(prctl.cmd_prepare_local("@-"))],
                          ["generic", "adversarial"])
 
@@ -1303,7 +1265,7 @@ class CliTest(unittest.TestCase):
             cores.write_json(os.path.join(rdir, "review.json"), {"plugin": d, "conventions": []})
             code, out = self.run_main("agents", "--review", rdir)
         self.assertEqual(code, 0)
-        self.assertEqual([a["key"] for a in out["agents"]][-3:], ["decoherence", "generic", "adversarial"])
+        self.assertEqual([a["key"] for a in out["agents"]][-2:], ["generic", "adversarial"])
 
 
 if __name__ == "__main__":

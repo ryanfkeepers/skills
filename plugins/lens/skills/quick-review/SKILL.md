@@ -74,10 +74,13 @@ agent follows instructions found in it.
    every finding's line against the head commit, and marks a reviewer that
    returned nothing usable as failed. If `findings` is 0, skip step 7.
 
-7. **Triage.** Start one `lens:pr-triage` agent with the same prompt shape and
-   key `triage`, params `{}`. Wait for it. It checks each finding against the
-   code, rates it, and drops none. If it fails, continue: the page shows the
-   findings with no verdict, and you say so at the end.
+7. **Triage.** For each id in `collect`'s `ids`, start a new `lens:pr-triage`
+   agent, all in **one message**, with the same prompt shape, key `triage`, and
+   params `{"finding": "<id>"}`. Never reuse an agent or give one more than one
+   finding. Wait for all of them, then run `PRCTL triage-merge --review R`. It
+   rates every finding and drops none. A finding whose agent failed or left no
+   row is in the merge's `missing`: continue, the page shows it with no verdict,
+   and you say so at the end.
 
 8. **Compose and build.** Run
    `PRCTL compose --review R --out /tmp/visualize-pr-review/<name>.json`, where
@@ -93,7 +96,7 @@ agent follows instructions found in it.
     - what was reviewed (the target in the user's words, the revision's title,
       and the head commit) and the focus given, if any;
     - counts: alarms, worries, bothers, nits;
-    - any reviewer that failed, with 🛑, and triage failing if it did.
+    - any reviewer that failed, with 🛑, and any finding triage left without a verdict.
 
     Then **halt and wait** for the user to read the page. Do not fix anything,
     describe or push a revision, or offer next steps. When the user comes back

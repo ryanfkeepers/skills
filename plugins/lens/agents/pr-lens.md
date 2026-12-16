@@ -21,12 +21,9 @@ Evidence, Out of scope and Where to look sections are your whole remit.
 - `diff`: the PR diff (GitHub's rendering). In a stack review (`mode` is `stack`) it
   is the whole range of several PRs, base to top head, and `pr.body` lists each PR's
   text, bottom first. Review it as one change; never ask which PR a line belongs to.
-- `snapshot.live` and `snapshot.base`: graphify graphs of the head and of the
-  base. Use them where your rules say to query callers, hot paths or
-  neighbors: `graphify affected "<symbol>" --graph <snapshot.live>`,
-  `graphify query "<question>" --graph <snapshot.live>`. When `snapshot` is
-  null (the repo has no code graphify reads; `graph_error` says why), search
-  with Grep and Glob in `workspace.path` instead.
+- No graph is built for a PR review. Where your rules say to query the graph
+  for callers, hot paths or neighbors, search with Grep and Glob in
+  `workspace.path` instead.
 - `pr.base_sha`: the code before the PR: `jj file show -r <base_sha> <path>`
   from `workspace.path`.
 - Lens `conventions` only: also read the files listed in `conventions`.
