@@ -120,8 +120,12 @@ drawn: its only effect on the page is the failed-reviewer notice.
 ### findings
 
 `{ "type": "findings", "findings": [ ... ], "empty": "No alarms." }`. Each finding
-is its own card, with 32px between cards (and 16px between the comment,
-suggestion, evidence and check inside one), in the order given. A finding has `id`,
+is its own card, with 32px between cards, in the order given. A card shows the
+file and line link, then a row of pills (severity, `test`, `comment`), then the
+diff rows, then the bold `why`, then four collapsible blocks in this order:
+Suggestion (open), Details (the reviewer's `comment`, collapsed), Evidence
+(collapsed) and Check (collapsed; its verdict and cause badges stay in the
+summary line). A finding has `id`,
 `source`, `sourcefile`, `line`, `comment`, `severity` (`alarm`, `worry`, `bother`
 or `nit`, set by triage, never by the reviewer) and these optional fields:
 `lineEnd`, `side` (`new` or `old`), `suggestion`, `evidence`, `link`, `location`
@@ -138,12 +142,15 @@ not, and shows as "partly confirmed" under its severity tab), `reason`, `cause`,
   did not touch, labeled as such and numbered on one side. `prctl collect`
   builds it from the PR diff, so the page never invents code. A finding with no
   `hunk` falls back to its `source` snippet.
-- `verdict` and `reason` render as a "Check" comment attached under the
+- `verdict` and `reason` render as a collapsed "Check" block under the
   reviewer's comment on the card, like a reply. Refuted cards look like any
   other card.
 - `test` is `true` when the finding is in a test file (compose sets it from the
-  path). Its file path link shows in orange with a `test` pill beside it and, within a reviewer's tab, sorts
-  after every non-test card.
+  path). Its file path link shows in orange, a `test` pill joins the pill row,
+  and, within a reviewer's tab, it sorts after every non-test card.
+- `about_comment` is `true` when the finding is about a code comment rather than
+  the code (the triage agent tags it; compose carries it). It adds a `comment`
+  pill to the pill row.
 - `why` is a shorthand of 10 words or fewer on why the reviewer raised the
   finding. It shows in bold on the card, above the comment. The build warns
   above 10 words.

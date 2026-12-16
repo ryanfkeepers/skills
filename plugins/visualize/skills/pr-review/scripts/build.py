@@ -48,7 +48,7 @@ SIDES = ("new", "old")
 FINDING_FIELDS = {
     "id", "agent", "source", "sourcefile", "line", "lineEnd", "side", "comment", "suggestion",
     "evidence", "severity", "link", "location", "verdict", "reason", "cause", "also_found_by", "hunk", "why",
-    "test",
+    "test", "about_comment",
 }
 ROW_KINDS = {"add": "+", "del": "-", "ctx": " "}
 MAX_HUNK_ROWS = 24
@@ -66,7 +66,8 @@ PR_LEGEND = [
         ('<span class="vc-badge legacy">nit</span>', "styling, neatness, simplifications, and other superficials"),
     ]),
     ("Card", [
-        ('<span class="vc-badge test">test</span>', "the finding is in a test file: its path is orange, this pill sits beside it, and its card comes after the non-test cards"),
+        ('<span class="vc-badge test">test</span>', "the finding is in a test file: its path is orange, this pill sits in the pill row under the path, and its card comes after the non-test cards"),
+        ('<span class="vc-badge comment">comment</span>', "the finding is about a code comment, not the code it sits on: its path is purple"),
     ]),
     ("Verdict", [
         ('<span class="vc-badge add">confirmed</span>', "the check against the code held the finding up"),
@@ -93,11 +94,13 @@ PR_CSS = """
 .pr-notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 8px 12px; background: var(--del-bg); border: 1px solid var(--del-line); border-radius: var(--radius); }
 .pr-cards { display: grid; gap: 32px; }
 .pr-fx { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-:root { --test-path: #b94e00; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --test-path: #ff9f45; } }
-:root[data-theme="dark"] { --test-path: #ff9f45; }
+:root { --test-path: #b94e00; --comment-pill: #7b3fbf; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --test-path: #ff9f45; --comment-pill: #c39bff; } }
+:root[data-theme="dark"] { --test-path: #ff9f45; --comment-pill: #c39bff; }
 .pr-path.test, .pr-link.test { color: var(--test-path); }
+.pr-path.comment, .pr-link.comment { color: var(--comment-pill); }
 .vc-badge.test { color: var(--test-path); background: color-mix(in srgb, var(--test-path) 14%, transparent); }
+.vc-badge.comment { color: var(--comment-pill); background: color-mix(in srgb, var(--comment-pill) 14%, transparent); }
 .pr-fx.alarm { border-inline-start: 3px solid var(--del-line); }
 .pr-fx.worry { border-inline-start: 3px solid var(--mod-line); }
 .pr-fx.bother { border-inline-start: 3px solid var(--accent); }
@@ -105,10 +108,17 @@ PR_CSS = """
 .pr-reply { margin-inline-start: 16px; padding: 8px 12px; display: grid; gap: 4px; background: var(--sunken); border: 1px solid var(--line); border-inline-start: 3px solid var(--line); border-radius: 4px; }
 .pr-cause { border: 1px solid var(--line); color: var(--ink); }
 .pr-reply.suggestion { border-inline-start-color: var(--accent); }
+details.pr-reply > summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; cursor: pointer; list-style: none; }
+details.pr-reply > summary::-webkit-details-marker { display: none; }
+details.pr-reply > summary::before { content: "\\25B8"; color: var(--muted); font-size: 0.75rem; }
+details.pr-reply[open] > summary::before { content: "\\25BE"; }
+details.pr-reply > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details.pr-reply[open] > summary { margin-block-end: 4px; }
 .pr-reply.confirmed { border-inline-start-color: var(--add-line); }
 .pr-reply.partly { border-inline-start-color: var(--mod-line); }
 .pr-reply.refuted { border-inline-start-color: var(--del-line); }
 .pr-diff { border-bottom: 1px solid var(--line); }
+.pr-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px 6px calc((16px + 1.5em) / 2); border-top: 1px solid var(--line); background: var(--sunken); }
 .pr-loc { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 8px 12px; background: var(--sunken); font-family: var(--font-mono); font-size: var(--step--1); min-width: 0; overflow-wrap: anywhere; }
 .pr-dscroll { overflow-x: auto; max-width: 100%; }
 .pr-dt { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.55; }
@@ -124,8 +134,7 @@ PR_CSS = """
 .pr-dt tr.target td.c { font-weight: 700; }
 .pr-dt tr.ctx.target { background: var(--mod-bg); }
 .pr-dt tr.hd td { padding: 2px 8px; background: var(--sunken); color: var(--muted); }
-.pr-body { display: grid; grid-template-columns: 3.75em minmax(0, 1fr); gap: 8px 16px; padding: 12px 16px; align-items: start; }
-.pr-body > .vc-badge { padding-inline: 0; text-align: center; justify-content: center; }
+.pr-body { padding: 12px calc(16px + (16px + 1.5em) / 2) 12px calc((16px + 1.5em) / 2); }
 .pr-main { display: grid; gap: 16px; min-width: 0; }
 .pr-src { margin: 0; padding: 8px 10px; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; overflow-x: auto; max-width: 100%; }
 .pr-src code { font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.55; white-space: pre; color: var(--ink); tab-size: 4; }
@@ -138,7 +147,6 @@ PR_CSS = """
 a.pr-chip { text-decoration: none; }
 a.pr-chip:hover { color: var(--accent); }
 .pr-empty { margin: 0; color: var(--muted); }
-@media (max-width: 820px) { .pr-body { grid-template-columns: minmax(0, 1fr); } }
 """
 
 
@@ -357,8 +365,9 @@ class PRReviewPage(Page):
                 raise SpecError(f"{where}: cause must be one of {list(CAUSES)}")
             if f.get("verdict") != "refuted":
                 raise SpecError(f"{where}: 'cause' only goes with verdict 'refuted'")
-        if "test" in f and not isinstance(f["test"], bool):
-            raise SpecError(f"{where}: 'test' must be true or false")
+        for flag in ("test", "about_comment"):
+            if flag in f and not isinstance(f[flag], bool):
+                raise SpecError(f"{where}: {flag!r} must be true or false")
         if "hunk" in f:
             self.check_hunk(where, f["hunk"])
         also = f.get("also_found_by", [])
@@ -419,12 +428,12 @@ class PRReviewPage(Page):
         where = f'{esc(f["sourcefile"])}:{span}'
         link = f.get("link")
         test = " test" if f.get("test") else ""
+        # a test path is orange; a path about a code comment is purple; a test wins when both apply
+        tone = test or (" comment" if f.get("about_comment") else "")
         loc = (
-            f'<a class="pr-link{test}" href="{esc(link)}" rel="noopener noreferrer" target="_blank">{where}</a>'
-            if isinstance(link, str) and link.startswith("https://") else f'<span class="pr-path{test}">{where}</span>'
+            f'<a class="pr-link{tone}" href="{esc(link)}" rel="noopener noreferrer" target="_blank">{where}</a>'
+            if isinstance(link, str) and link.startswith("https://") else f'<span class="pr-path{tone}">{where}</span>'
         )
-        if test:
-            loc += '<span class="vc-badge test">test</span>'
         if f.get("side") == "old":
             loc += '<span class="vc-badge legacy">removed side</span>'
         location = f.get("location")
@@ -434,26 +443,42 @@ class PRReviewPage(Page):
             loc += '<span class="vc-badge legacy">location unverified</span>'
         hunk = f.get("hunk")
         code = self.diff_view(hunk) if hunk else f'<pre class="pr-src"><code>{esc(f["source"].strip(chr(10)))}</code></pre>'
-        diff = f'<div class="pr-diff"><div class="pr-loc">{loc}</div>{code}</div>'
+        pills = f'<span class="vc-badge {SEVERITY_BADGE[sev]}">{sev}</span>'
+        if test:
+            pills += '<span class="vc-badge test">test</span>'
+        if f.get("about_comment"):
+            pills += '<span class="vc-badge comment">comment</span>'
+        diff = f'<div class="pr-diff"><div class="pr-loc">{loc}</div><div class="pr-pills">{pills}</div>{code}</div>'
         parts = []
         if f.get("why"):
             parts.append(f'<div class="pr-why">{esc(one_line(f["why"]))}</div>')
-        parts.append(f'<div class="pr-text">{inline_md(f["comment"])}</div>')
-        for field, label in (("suggestion", "Suggestion"), ("evidence", "Evidence")):
-            if f.get(field):
-                parts.append(
-                    f'<div class="pr-reply {field}"><div class="pr-meta"><span class="pr-k">{label}</span></div>'
-                    f'<div class="pr-text">{inline_md(f[field])}</div></div>'
-                )
+
+        def reply(cls, head, body, opened=False):
+            return (
+                f'<details class="pr-reply {cls}"{" open" if opened else ""}><summary>'
+                f'<span class="pr-k">{head}</span></summary>{body}</details>'
+            )
+
+        def text(t):
+            return f'<div class="pr-text">{inline_md(t)}</div>'
+
+        if f.get("suggestion"):
+            parts.append(reply("suggestion", "Suggestion", text(f["suggestion"]), opened=True))
+        parts.append(reply("details", "Details", text(f["comment"])))
+        if f.get("evidence"):
+            parts.append(reply("evidence", "Evidence", text(f["evidence"])))
         meta = []
         verdict = f.get("verdict")
         if verdict:
-            # the check's statement reads as a reply to the reviewer's comment, attached to the card
-            reason = f'<div class="pr-text">{inline_md(f["reason"])}</div>' if f.get("reason") else ""
+            # the check's statement reads as a reply to the reviewer's comment; the verdict stays visible when it is collapsed
             cause = f'<span class="vc-badge legacy pr-cause">{CAUSES[f["cause"]]}</span>' if f.get("cause") else ""
+            head = (
+                f'<span class="pr-k">Check</span><span class="vc-badge {VERDICT_BADGE[verdict]}">'
+                f'{VERDICT_LABEL.get(verdict, verdict)}</span>{cause}'
+            )
+            body = text(f["reason"]) if f.get("reason") else ""
             parts.append(
-                f'<div class="pr-reply {verdict}"><div class="pr-meta"><span class="pr-k">Check</span>'
-                f'<span class="vc-badge {VERDICT_BADGE[verdict]}">{VERDICT_LABEL.get(verdict, verdict)}</span>{cause}</div>{reason}</div>'
+                f'<details class="pr-reply {verdict}"><summary>{head}</summary>{body}</details>'
             )
         for a in f.get("also_found_by", []):
             text = f'also found by {esc(a["title"])}'
@@ -467,8 +492,7 @@ class PRReviewPage(Page):
         refuted = " refuted" if verdict == "refuted" else ""
         return (
             f'<article class="pr-fx {sev}{refuted}">{diff}'
-            f'<div class="pr-body"><span class="vc-badge {SEVERITY_BADGE[sev]}">{sev}</span>'
-            f'<div class="pr-main">{"".join(parts)}</div></div></article>'
+            f'<div class="pr-body"><div class="pr-main">{"".join(parts)}</div></div></article>'
         )
 
 

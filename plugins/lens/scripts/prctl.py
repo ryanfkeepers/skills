@@ -693,6 +693,8 @@ def read_triage(rdir, findings):
         out[v["id"]] = {"verdict": v["verdict"], "reason": one_line(v.get("reason") or ""), "also": also}
         if v.get("severity") in SEVERITIES:
             out[v["id"]]["severity"] = v["severity"]
+        if v.get("about_comment") is True:
+            out[v["id"]]["about_comment"] = True
         if v["verdict"] == "refuted":
             if v.get("cause") in CAUSES:
                 out[v["id"]]["cause"] = v["cause"]
@@ -728,7 +730,7 @@ def is_test_path(path):
 
 
 def rate_findings(findings, triage):
-    """(findings with the severity triage gave them and `test` set on test-code files, warnings).
+    """(findings with the severity triage gave them, `test` set on test-code files and `about_comment` as triage tagged it, warnings).
     Triage owns severity: the reviewers give none.
 
     A finding triage did not rate shows as a worry, so it is never hidden, and a warning says so."""
@@ -738,7 +740,12 @@ def rate_findings(findings, triage):
         if sev not in SEVERITIES:
             unrated.append(f["id"])
             sev = UNRATED_SEVERITY
-        rated.append(dict(f, severity=sev, **({"test": True} if is_test_path(f["sourcefile"]) else {})))
+        tags = {}
+        if is_test_path(f["sourcefile"]):
+            tags["test"] = True
+        if (triage.get(f["id"]) or {}).get("about_comment"):
+            tags["about_comment"] = True
+        rated.append(dict(f, severity=sev, **tags))
     warnings = []
     if unrated:
         warnings.append(f"{len(unrated)} finding(s) had no severity from triage and show as {UNRATED_SEVERITY}s: "

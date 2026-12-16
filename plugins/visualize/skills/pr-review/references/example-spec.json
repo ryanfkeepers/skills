@@ -14,7 +14,7 @@
     "deletions": 87
   },
   "overview": {
-    "summary": "7 reviewers examined acme/ledger#482 at 9f3c1a7. They reported 8 findings: 3 alarms, 2 worries, 1 bother and 2 nits. One reviewer failed, so that angle was not reviewed.",
+    "summary": "7 reviewers examined acme/ledger#482 at 9f3c1a7. They reported 9 findings: 3 alarms, 2 worries, 1 bother and 3 nits. One reviewer failed, so that angle was not reviewed.",
     "blocks": [
       {
         "type": "roster",
@@ -38,7 +38,7 @@
             "counts": {
               "alarm": 1,
               "worry": 1,
-              "nit": 1
+              "nit": 2
             }
           },
           {
@@ -296,12 +296,12 @@
     },
     {
       "key": "nits",
-      "title": "Nits 2",
+      "title": "Nits 3",
       "lede": "Styling, neatness, simplifications, and other superficials.",
       "children": [
         {
           "key": "correctness",
-          "title": "Correctness 1",
+          "title": "Correctness 2",
           "blocks": [
             {
               "type": "findings",
@@ -318,6 +318,20 @@
                   "location": "verified",
                   "suggestion": "Wrap the cause with %w and include the account id.",
                   "why": "Error loses the account and underlying cause"
+                },
+                {
+                  "id": "correctness-4",
+                  "agent": "correctness",
+                  "source": "// total is in whole dollars",
+                  "sourcefile": "internal/transfer/ledger.go",
+                  "line": 110,
+                  "comment": "The comment says the total is in whole dollars, but the field holds cents.",
+                  "severity": "nit",
+                  "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR110",
+                  "location": "verified",
+                  "about_comment": true,
+                  "suggestion": "Say the total is in cents.",
+                  "why": "Comment names the wrong unit"
                 }
               ]
             }
@@ -340,6 +354,7 @@
                   "severity": "nit",
                   "link": "https://github.com/acme/ledger/blob/9f3c1a7be04d52c8a1f6d3b97e20c4f58a6b1d03/internal/transfer/handler_test.go#L20",
                   "location": "unverified",
+                  "test": true,
                   "why": "A skipped test leaves the new handler uncovered"
                 }
               ]

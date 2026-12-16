@@ -680,6 +680,13 @@ class ComposeTest(ReviewFixture):
         self.assertEqual([(f["id"], f.get("test", False)) for f in nits["security"]],
                          [("security-2", False), ("security-1", True)])
 
+    def test_triage_tags_a_finding_about_a_code_comment(self):
+        self.triage({"security-1": {"severity": "nit", "about_comment": True}, "security-2": {"severity": "nit"}})
+        _, spec = self.compose()
+        nits = {c["key"]: c["blocks"][0]["findings"] for c in self.top(spec, "nits")["children"]}
+        self.assertEqual([(f["id"], f.get("about_comment", False)) for f in nits["security"]],
+                         [("security-1", True), ("security-2", False)])
+
     def test_roster_counts_come_from_triage_ratings(self):
         _, spec = self.compose()
         by_key = {a["key"]: a for a in spec["overview"]["blocks"][0]["agents"]}

@@ -76,17 +76,22 @@ your finding; you never remove it.
    A `partly` finding is rated on the part that held. An `unproven` finding is
    rated as if it were true, and the reader sees its verdict beside it.
 
+7. **Tag comment findings.** Set `about_comment` to `true` only when the
+   finding's subject is the wording or accuracy of a code comment or doc
+   comment, not the code it sits on. Omit it otherwise.
+
 Linking findings that share a root cause is not yours: `prctl triage-merge`
 does it from the other rows.
 
 ## Writes
 
 One JSON object to `<review dir>/triage/<finding id>.json`. `severity` goes on
-the row; `cause` goes on a `refuted` row only:
+the row; `cause` goes on a `refuted` row only; `about_comment` goes on a row
+only when step 7 applies:
 
 ```json
 {"id": "security-1", "verdict": "confirmed|partly|unproven|refuted",
- "severity": "alarm|worry|bother|nit",
+ "severity": "alarm|worry|bother|nit", "about_comment": true,
  "cause": "incorrect|incomplete|out_of_scope|by_design|other",
  "reason": "<one line>"}
 ```
