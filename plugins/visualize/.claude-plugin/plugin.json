@@ -1,0 +1,8 @@
+{
+  "name": "visualize",
+  "description": "Tabbed HTML pages that explain a change, a proposed design, a bug, or a PR review",
+  "version": "0.1.0",
+  "author": {
+    "name": "keepers"
+  }
+}

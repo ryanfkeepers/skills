@@ -26,7 +26,7 @@ a revset, a PR URL) to settle what it is, then `prctl.py prepare-local` makes
 a read-only jj workspace at the head of that revision in the repo you are in
 (no clone, no graph), or `prepare --pr ... --only generic,adversarial` does
 the same for a PR. `pr-generic` and `pr-adversarial` run in parallel, `pr-triage`
-checks the findings, and `keepers:visualize-pr-review` renders the same page as
+checks the findings, and `visualize:pr-review` renders the same page as
 `review-stack`, without GitHub links for a local revision. Any constraints in the
 request ("pay particular attention to the new API") are stored as `focus` in
 `review.json` and given to both reviewers.
@@ -60,7 +60,7 @@ checks every finding's line against the head commit and builds its link,
 `pr-triage` splits each finding into its claims, checks them with the
 validator (a second check, on a different model, before a claim counts as
 wrong), and marks each finding confirmed, partly confirmed, unproven or
-refuted (it drops none), and `keepers:visualize-pr-review` renders Alarms, Worries, Bothers, Nits
+refuted (it drops none), and `visualize:pr-review` renders Alarms, Worries, Bothers, Nits
 and Refuted tabs with an inner tab per reviewer that has something there, and a
 notice above them when a reviewer failed. The run stops there and waits for
 the user.
@@ -72,7 +72,9 @@ the PR agents both load it, so the two cannot drift.
 
 - The `keepers` plugin. Lenses call `assert-green`, `adversarial-validator`,
   `run-pseudolinter`, `split-rev`, `push-pr-stack`, `make-human-ticket`,
-  `address-pr-review-comments`, `visualize-design`, and `visualize-changes`.
+  `address-pr-review-comments`.
+- The `visualize` plugin. Lenses call `visualize:design`, `visualize:changes`,
+  and `visualize:pr-review`.
 - `jj`, `graphify`, `gh`, and `vibediff` on PATH.
 - `crush` and `codex` are optional. adversarial-review uses `crush` when
   present, else `codex`, else a different Claude model.

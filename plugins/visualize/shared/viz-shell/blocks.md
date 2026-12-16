@@ -1,10 +1,10 @@
 # Spec reference
 
-Shared by `visualize-changes`, `visualize-design` and `visualize-bug`. The tab structure,
+Shared by `visualize:changes`, `visualize:design` and `visualize:bug`. The tab structure,
 decisions, failures, etc, and the html, diagram and walkthrough blocks work
-the same in both. These parts belong to `visualize-changes` only, because
+the same in both. These parts belong to `visualize:changes` only, because
 they read the diff: `owners`, `landed`, `areas`, the `boundaries` block, and
-the "Where it lands" tree. `visualize-design` adds its own fields; see its
+the "Where it lands" tree. `visualize:design` adds its own fields; see its
 SKILL.md.
 
 The spec is one JSON file. `build.py` validates it against the revision range and
@@ -88,7 +88,7 @@ must be one line.
   second row of tabs under the top row. Two levels only. A child needs at
   least one of `blocks`, `failures`, `decisions` or `etc`. Keys are slugs
   with no `--`. A child's link is `page#<tab>--<child>`, and a block in it is
-  `page#<tab>--<child>/<block>`. Only visualize-design uses `children`.
+  `page#<tab>--<child>/<block>`. Only visualize:design uses `children`.
 
 Render order inside a tab: lede → Key decisions → blocks → Failure models →
 Where it lands → Etc. A section with no items is left out. Key decisions come

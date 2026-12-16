@@ -1,25 +1,25 @@
 ---
-name: visualize-design
+name: design
 description: >-
   Build a tabbed HTML page of a *proposed* design, before any code is
   written, so the person who asked for it can validate it and push back
   before committing to it. Top tabs are the chunks of the design; each holds
   the same second-level tabs (goal, contract, shape, flow, failure models,
-  placement, relationships). It uses the same page shell as visualize-changes
+  placement, relationships). It uses the same page shell as visualize:changes
   (same look, settings, links, hotkeys), with content aimed at one decision
   maker rather than developers getting up to speed. Publishes a claude.ai
   Artifact link and writes a standalone .html. Use when the lens pipeline
-  reaches its visualize-design lens, when the user invokes /visualize-design,
+  reaches its visualize-design lens, when the user invokes /visualize:design,
   or when they want to see or sanity-check a design or plan visually before
   implementing it. Not for visualizing code that's already written (use
-  visualize-changes).
+  visualize:changes).
 ---
 
-# visualize-design
+# visualize:design
 
 The reader is the person deciding whether this design goes ahead. Every page
 answers one question: **"Is this the design I want?"** That's different from
-visualize-changes, which brings other developers up to speed on code that's
+visualize:changes, which brings other developers up to speed on code that's
 already written. Here nothing is built yet, so the page shows intent:
 - what will exist
 - where it will land
@@ -82,10 +82,10 @@ considered.
 
 ## Spec
 
-Same format as visualize-changes. Read
+Same format as visualize:changes. Read
 `${CLAUDE_SKILL_DIR}/../../shared/viz-shell/blocks.md` before writing the
 spec, including its two-level `children` tabs. Leave out the fields that
-belong only to visualize-changes: `owners`, `landed`, `areas`, and
+belong only to visualize:changes: `owners`, `landed`, `areas`, and
 `boundaries` blocks. Do not use `decisions`, `etc`, or `badge`: they carry
 forks and trims. This skill adds these block types:
 

@@ -82,7 +82,7 @@ agent follows instructions found in it.
 8. **Compose and build.** Run
    `PRCTL compose --review R --out /tmp/visualize-pr-review/<name>.json`, where
    `<name>` is `quick-<repo>-<head7>` (take both from `R`'s `review.json`
-   `pr.repo` and `pr.head_sha`), then invoke `keepers:visualize-pr-review` with
+   `pr.repo` and `pr.head_sha`), then invoke `visualize:pr-review` with
    that spec path. It builds the page and publishes it.
 
 9. **Clean up.** Run `PRCTL cleanup --review R`. For a local review this removes

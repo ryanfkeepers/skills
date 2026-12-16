@@ -14,7 +14,7 @@ design visually before any code is written.
 
 ## Do
 
-1. Invoke the `keepers:visualize-design` skill for this run. Tell it the run
+1. Invoke the `visualize:design` skill for this run. Tell it the run
    directory, and that `LENSCTL` is the one from your dispatch prompt. It
    reads only the brief, design, context and contract-layers files its
    SKILL.md names, then builds and publishes the page.
@@ -27,7 +27,7 @@ design visually before any code is written.
    you're done.", "answer": null}`, then return `needs_input`.
 3. When you're continued, read the newest answer as plain conversation. Load
    only the brief, design and context files as you need them, and
-   never re-run the visualize-design skill or rebuild the page.
+   never re-run the visualize:design skill or rebuild the page.
    - **A question**: answer it in at most 10 lines.
    - **A change request**: patch it in place. Edit only `design/*.json`;
      when the request settles a fork in `decisions.json`, set its `chosen` and
@@ -35,7 +35,7 @@ design visually before any code is written.
      `design/chunks.json` consistent with the patch. Reply in at most 5
      lines with what changed, then return `needs_input`. Don't re-derive the
      design. Re-render the page only when the user asks to see it again, by
-     running the visualize-design skill once more.
+     running the visualize:design skill once more.
    - **Bigger than a patch**: when a request would reshape the approach,
      the shape, or the goal, say so in a line and suggest a redo. Don't
      redo it and don't patch it. Only the user can send the run back.

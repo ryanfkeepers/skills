@@ -1,5 +1,5 @@
 ---
-name: visualize-pr-review
+name: pr-review
 description: >-
   Build a tabbed HTML page of an automated review of a pull request, for the
   human who has to review that PR themselves: five tabs (Alarms, Worries,
@@ -7,16 +7,16 @@ description: >-
   finding as a card with the diff around it, the problem, a suggestion, a
   verdict, and a link to the line on GitHub. It renders the spec that
   review-stack's compose step writes; it is never written by hand. Uses the same
-  page shell as visualize-changes, visualize-design and visualize-bug (same
+  page shell as visualize:changes, visualize:design and visualize:bug (same
   look, settings, links, hotkeys). Publishes a claude.ai Artifact link and
   writes a standalone .html. Use when lens:review-stack reaches its page step, or
-  when the user invokes /visualize-pr-review with a compose spec. Not for
-  explaining a design (use visualize-changes) and not for explaining a bug
-  (use visualize-bug).
+  when the user invokes /visualize:pr-review with a compose spec. Not for
+  explaining a design (use visualize:changes) and not for explaining a bug
+  (use visualize:bug).
 user_invocable: true
 ---
 
-# visualize-pr-review
+# visualize:pr-review
 
 The reader is an engineer who has been handed a pull request to review and has
 the findings of about a dozen automated reviewers in front of them. The page

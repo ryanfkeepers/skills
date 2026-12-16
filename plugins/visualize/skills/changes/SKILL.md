@@ -1,5 +1,5 @@
 ---
-name: visualize-changes
+name: changes
 description: >
   Build a shareable, tabbed HTML design brief of the changes in a jj
   revision, bookmark, or stack (or a git commit, branch, or working tree), for 2-3 people to talk through the design
@@ -10,12 +10,12 @@ description: >
   writes a self-contained .html for Jira/Confluence. Use whenever the user
   wants to walk the team through a change, prep a design review or
   discussion, visualize/diagram/illustrate a change, or attach a change
-  explainer to a ticket or doc, or invokes /visualize-changes, even if they
+  explainer to a ticket or doc, or invokes /visualize:changes, even if they
   don't say "visualize". Not for line-by-line code review.
 user_invocable: true
 ---
 
-# visualize-changes
+# visualize:changes
 
 Picture the use: two or three engineers in a room or on a call, one screen
 shared, working through whether the design of a change is right. Most of them
@@ -35,7 +35,7 @@ That sets what belongs on the page:
   screen ends the design conversation and starts a line review, which is not
   what this meeting is for.
 
-The page shell is fixed and shared with `visualize-design`: the shell in
+The page shell is fixed and shared with `visualize:design`: the shell in
 `${CLAUDE_SKILL_DIR}/../../shared/viz-shell/` owns layout, theming, tabs,
 settings, links, hotkeys, and both output formats, and `scripts/build.py`
 adds the exposed surface and the trees. Your job is the content: finding the design topics and

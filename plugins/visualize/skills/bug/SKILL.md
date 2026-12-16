@@ -1,22 +1,22 @@
 ---
-name: visualize-bug
+name: bug
 description: >-
   Build a tabbed HTML page that explains to a developer how a bug occurs: the
   conditions that must hold for it to fire, the sequence of events and state
   that leads to the wrong result, and a minimal way to reproduce it. It is
   about when and why, never where in the code. Uses the same page shell as
-  visualize-changes and visualize-design (same look, settings, links,
+  visualize:changes and visualize:design (same look, settings, links,
   hotkeys), drawn as HTML with no Mermaid and no code. Publishes a claude.ai
   Artifact link and writes a standalone .html. Use whenever the user wants to
   understand, explain, or show someone how a bug happens, why something only
   fails sometimes, what triggers a flaky failure or race, or how to reproduce
-  a bug, or invokes /visualize-bug, even if they don't say "visualize". Not
+  a bug, or invokes /visualize:bug, even if they don't say "visualize". Not
   for locating the faulty line (use diagnose) and not for describing a change
-  (use visualize-changes).
+  (use visualize:changes).
 user_invocable: true
 ---
 
-# visualize-bug
+# visualize:bug
 
 The reader is a developer who has to understand a bug, usually one that
 doesn't fail every time. The page answers one question: **"Under what

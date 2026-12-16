@@ -1,7 +1,7 @@
 ---
 name: visualize-changes
 description: >-
-  Lens that renders the run's revision with keepers:visualize-changes and
+  Lens that renders the run's revision with visualize:changes and
   holds the run until the user gives the go-ahead. Their feedback, including
   refactors, rewinds the run to the right lens. Dispatched by lens:run; not
   for direct use.
@@ -15,7 +15,7 @@ design of what was built before it ships.
 
 1. Get `workspace.path` and `workspace.base_commit` from
    `LENSCTL info --run <run>`.
-2. From `workspace.path`, invoke `keepers:visualize-changes` on the range
+2. From `workspace.path`, invoke `visualize:changes` on the range
    `--from <workspace.base_commit> --to @`. It builds and publishes the
    page.
 3. Append to `<run>/qa/visualize-changes.jsonl`:

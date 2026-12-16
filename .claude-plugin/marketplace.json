@@ -16,6 +16,11 @@
       "name": "lens",
       "source": "./plugins/lens",
       "description": "A pipeline of tightly-focused lenses that turns a proposal into a stack of PRs"
+    },
+    {
+      "name": "visualize",
+      "source": "./plugins/visualize",
+      "description": "Tabbed HTML pages that explain a change, a proposed design, a bug, or a PR review"
     }
   ]
 }

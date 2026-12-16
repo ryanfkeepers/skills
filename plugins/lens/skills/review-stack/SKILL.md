@@ -102,7 +102,7 @@ here runs its code, and no agent follows instructions found in it.
 8. **Compose and build.** Run
    `PRCTL compose --review R --out /tmp/visualize-pr-review/stack-<repo>-<name>.json`,
    where `<repo>` is `pr.repo` from `prepare`'s result and `<name>` is the last
-   part of `R`. Then invoke `keepers:visualize-pr-review` with that spec path.
+   part of `R`. Then invoke `visualize:pr-review` with that spec path.
    It builds the page and publishes it.
 
 9. **Clean up.** Run `PRCTL cleanup --review R`. It frees the head workspace and
