@@ -14,7 +14,7 @@
     "deletions": 87
   },
   "overview": {
-    "summary": "7 reviewers examined acme/ledger#482 at 9f3c1a7. They reported 9 findings: 3 alarms, 2 worries, 1 bother and 3 nits. One reviewer failed, so that angle was not reviewed.",
+    "summary": "7 reviewers examined acme/ledger#482 at 9f3c1a7. They reported 9 findings: 3 broken, 2 conditional, 1 ugly and 3 nits. One reviewer failed, so that angle was not reviewed.",
     "blocks": [
       {
         "type": "roster",
@@ -26,8 +26,8 @@
             "status": "done",
             "summary": "Two issues in how the transfer endpoint builds queries and checks the caller.",
             "counts": {
-              "alarm": 1,
-              "worry": 1
+              "broken": 1,
+              "conditional": 1
             }
           },
           {
@@ -36,8 +36,8 @@
             "status": "done",
             "summary": "The batch total loses cents; one loop bound looks wrong but is not.",
             "counts": {
-              "alarm": 1,
-              "worry": 1,
+              "broken": 1,
+              "conditional": 1,
               "nit": 2
             }
           },
@@ -47,7 +47,7 @@
             "status": "done",
             "summary": "Balance changed units and a caller was not updated.",
             "counts": {
-              "bother": 1
+              "ugly": 1
             }
           },
           {
@@ -56,7 +56,7 @@
             "status": "done",
             "summary": "General read of the diff.",
             "counts": {
-              "alarm": 1,
+              "broken": 1,
               "nit": 1
             }
           },
@@ -87,8 +87,8 @@
   },
   "tabs": [
     {
-      "key": "alarms",
-      "title": "Alarms 3",
+      "key": "broken",
+      "title": "Broken 3",
       "lede": "Definite bugs, or would put data or users at risk.",
       "children": [
         {
@@ -104,7 +104,7 @@
                   "source": "q := fmt.Sprintf(\"SELECT * FROM transfers WHERE account = '%s'\", r.URL.Query().Get(\"account\"))\nrows, err := h.db.Query(q)",
                   "sourcefile": "internal/transfer/handler.go",
                   "line": 61,
-                  "severity": "alarm",
+                  "severity": "broken",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-2d9e08e44543ad71350847060e55fd5b2ae5e72abf338e272930e21cf8dbc2b1R61-R62",
                   "location": "verified",
                   "lineEnd": 62,
@@ -176,7 +176,7 @@
                   "source": "total += amt.Cents / 100",
                   "sourcefile": "internal/transfer/ledger.go",
                   "line": 118,
-                  "severity": "alarm",
+                  "severity": "broken",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR118",
                   "location": "verified",
                   "evidence": "three transfers of 99 cents sum to 0 instead of 297 cents.",
@@ -213,7 +213,7 @@
                   "source": "total += amt.Cents / 100",
                   "sourcefile": "internal/transfer/ledger.go",
                   "line": 118,
-                  "severity": "alarm",
+                  "severity": "broken",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR118",
                   "location": "verified",
                   "verdict": "confirmed",
@@ -238,8 +238,8 @@
       ]
     },
     {
-      "key": "worries",
-      "title": "Worries 1",
+      "key": "conditional",
+      "title": "Conditional 1",
       "lede": "Potential bugs or misbehavior in edge cases.",
       "children": [
         {
@@ -255,7 +255,7 @@
                   "source": "if token == \"\" {\n\treturn nil // anonymous reads allowed\n}",
                   "sourcefile": "internal/transfer/auth.go",
                   "line": 34,
-                  "severity": "worry",
+                  "severity": "conditional",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-8985d32b8436c11fb5d36378d615f7f2a54efef735467a2987128e26c4f2eca9R34-R36",
                   "location": "verified",
                   "lineEnd": 36,
@@ -275,8 +275,8 @@
       ]
     },
     {
-      "key": "bothers",
-      "title": "Bothers 1",
+      "key": "ugly",
+      "title": "Ugly 1",
       "lede": "Conformance, standards, or quality degradations and misalignment.",
       "children": [
         {
@@ -292,7 +292,7 @@
                   "source": "func (s *Store) Balance(ctx context.Context, id string) (int64, error) {",
                   "sourcefile": "internal/store/accounts.go",
                   "line": 77,
-                  "severity": "bother",
+                  "severity": "ugly",
                   "link": "https://github.com/acme/ledger/blob/9f3c1a7be04d52c8a1f6d3b97e20c4f58a6b1d03/internal/store/accounts.go#L77",
                   "location": "verified",
                   "evidence": "reports/summary.go:52 formats the result as dollars with no conversion.",
@@ -408,7 +408,7 @@
                   "source": "for i := 0; i <= len(batch); i++ {",
                   "sourcefile": "internal/transfer/ledger.go",
                   "line": 140,
-                  "severity": "worry",
+                  "severity": "conditional",
                   "link": "https://github.com/acme/ledger/pull/482/files#diff-6074ece1e9683804e13ce65220d4be514cc6a22a8b666069a1d3efa2722ac41fR140",
                   "location": "adjusted",
                   "suggestion": "Use i < len(batch).",

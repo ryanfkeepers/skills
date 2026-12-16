@@ -38,8 +38,8 @@ PLUGIN = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)
 SPEC_BASE = "/tmp"
 
 STATUSES = ("done", "failed", "not_applicable")
-SEVERITIES = ("nit", "bother", "worry", "alarm")
-SEVERITY_RANK = {"alarm": 0, "worry": 1, "bother": 2, "nit": 3}
+SEVERITIES = ("nit", "ugly", "conditional", "broken")
+SEVERITY_RANK = {"broken": 0, "conditional": 1, "ugly": 2, "nit": 3}
 VERDICTS = ("confirmed", "partly", "unproven", "refuted")
 # why a finding was refuted: the claim is wrong, misses something that changes it, is true but not this PR's,
 # is true but intended or harmless, or fits none of those
@@ -509,7 +509,7 @@ def normalize_envelope(key, raw, strip_prefixes=()):
 
 
 def counts_of(findings):
-    counts = {s: 0 for s in ("alarm", "worry", "bother", "nit")}
+    counts = {s: 0 for s in ("broken", "conditional", "ugly", "nit")}
     for f in findings:
         counts[f["severity"]] += 1
     return counts
@@ -689,8 +689,8 @@ def overview_summary(pr, agents, findings, refuted=0):
     parts = [f"{plural(len(agents), 'reviewer')} covered {pr_label(pr)} at {head7}."]
     counts = counts_of(findings)
     if findings:
-        line = (f"They reported {plural(len(findings), 'finding')}: {plural(counts['alarm'], 'alarm')}, "
-                f"{plural(counts['worry'], 'worry')}, {plural(counts['bother'], 'bother')} and "
+        line = (f"They reported {plural(len(findings), 'finding')}: {counts['broken']} broken, "
+                f"{counts['conditional']} conditional, {counts['ugly']} ugly and "
                 f"{plural(counts['nit'], 'nit')}")
         line += f", and triage refuted {refuted}." if refuted else "."
         parts.append(line)
@@ -738,15 +738,21 @@ def read_triage(rdir, findings):
 
 
 CATEGORIES = [
-    ("alarms", "Alarms", "Definite bugs, or would put data or users at risk.", "No alarms."),
-    ("worries", "Worries", "Potential bugs or misbehavior in edge cases.", "No worries."),
-    ("bothers", "Bothers", "Conformance, standards, or quality degradations and misalignment.", "No bothers."),
-    ("nits", "Nits", "Styling, neatness, simplifications, and other superficials.", "No nits."),
+    ("broken", "Broken",
+     "Wrong on the ordinary path every time, incorrect writes on stored data, or exploitable security flaws.",
+     "Nothing broken."),
+    ("conditional", "Conditional",
+     "Wrong only for a particular input, state or timing: races, concurrency, edge cases, broken invariants.",
+     "Nothing conditional."),
+    ("ugly", "Ugly",
+     "Conformance, standards, performance, consistency, design simplification and deduplication.",
+     "Nothing ugly."),
+    ("nits", "Nits", "Non-logic concerns: styling, neatness, local cleanliness, and other superficials.", "No nits."),
     ("refuted", "Refuted", "The check against the code found these wrong; each card carries the reason.",
      "Nothing was refuted."),
 ]
-SEVERITY_CATEGORY = {"alarm": "alarms", "worry": "worries", "bother": "bothers", "nit": "nits"}
-UNRATED_SEVERITY = "worry"
+SEVERITY_CATEGORY = {"broken": "broken", "conditional": "conditional", "ugly": "ugly", "nit": "nits"}
+UNRATED_SEVERITY = "conditional"
 
 TEST_DIRS = {"test", "tests", "__tests__", "testdata", "testutil", "testutils", "e2e"}
 TEST_SUFFIXES = ("_test.go", "_test.py", "test.java", "tests.java", "test.kt", "tests.cs", "test.cs", "_test.rb",
@@ -767,7 +773,7 @@ def rate_findings(findings, triage):
     """(findings with the severity triage gave them, `test` set on test-code files and `about_comment` as triage tagged it, warnings).
     Triage owns severity: the reviewers give none.
 
-    A finding triage did not rate shows as a worry, so it is never hidden, and a warning says so."""
+    A finding triage did not rate shows as conditional, so it is never hidden, and a warning says so."""
     rated, unrated = [], []
     for f in findings:
         sev = (triage.get(f["id"]) or {}).get("severity")
@@ -782,7 +788,7 @@ def rate_findings(findings, triage):
         rated.append(dict(f, severity=sev, **tags))
     warnings = []
     if unrated:
-        warnings.append(f"{len(unrated)} finding(s) had no severity from triage and show as {UNRATED_SEVERITY}s: "
+        warnings.append(f"{len(unrated)} finding(s) had no severity from triage and show as {UNRATED_SEVERITY}: "
                         + ", ".join(unrated))
     return rated, warnings
 

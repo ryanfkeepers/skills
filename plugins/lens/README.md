@@ -58,7 +58,7 @@ one `pr-triage` agent for the whole review splits each finding into its claims, 
 with the validator (a second check, on a different model, before a claim counts
 as wrong), and marks it confirmed, partly confirmed, unproven or refuted,
 `prctl triage-merge` gathers the rows into one file and links findings from
-different reviewers at the same file and line (nothing is dropped), and `visualize:pr-review` renders Alarms, Worries, Bothers, Nits
+different reviewers at the same file and line (nothing is dropped), and `visualize:pr-review` renders Broken, Conditional, Ugly, Nits
 and Refuted tabs with an inner tab per reviewer that has something there, and a
 notice above them when a reviewer failed. The run stops there and waits for
 the user.

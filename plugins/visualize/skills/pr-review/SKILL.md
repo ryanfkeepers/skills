@@ -2,8 +2,8 @@
 name: pr-review
 description: >-
   Build a tabbed HTML page of an automated review of a pull request, for the
-  human who has to review that PR themselves: five tabs (Alarms, Worries,
-  Bothers, Nits, Refuted) with an inner tab per reviewer that found something, each
+  human who has to review that PR themselves: five tabs (Broken, Conditional,
+  Ugly, Nits, Refuted) with an inner tab per reviewer that found something, each
   finding as a card with the diff around it, the problem, a suggestion, a
   verdict, and a link to the line on GitHub. It renders the spec that
   review-stack's compose step writes; it is never written by hand. Uses the same
@@ -90,7 +90,7 @@ Then tell the user, in at most four lines:
 - the standalone `.html` path;
 - the roster in one line: how many reviewers found something, found nothing,
   did not apply, or failed (name the failed ones);
-- the counts: alarms, worries, bothers, nits.
+- the counts: broken, conditional, ugly, nits.
 
 Then stop and wait. The page is for the user to read. Don't start fixing, post
 comments to the PR, or summarize findings in chat beyond those lines.
@@ -111,8 +111,8 @@ Top level and tab fields follow
 - **Leave out:** `owners`, `landed`, `areas`, `boundaries`, `diagram`, and a
   tab's `decisions` and `failures`. The build rejects diagrams, decisions and
   failures.
-- **Tabs are two layers.** The top layer is always `alarms`, `worries`,
-  `bothers`, `nits`, `refuted`, titled with their count (`Alarms 0`). A top tab with findings has
+- **Tabs are two layers.** The top layer is always `broken`, `conditional`,
+  `ugly`, `nits`, `refuted`, titled with their count (`Broken 0`). A top tab with findings has
   `children`, one per reviewer that has a finding in that category, titled
   with the reviewer's count; a top tab with none has no children, and a
   `findings` block with `empty` text instead. A reviewer with no finding in a
@@ -127,19 +127,19 @@ Top level and tab fields follow
 
 `{ "type": "roster", "agents": [ {key, title, status, summary, counts} ] }`.
 One entry per reviewer, all of them. `status` is `done`, `failed` or
-`not_applicable`; `counts` is `{alarm, worry, bother, nit}`. It is checked, not
+`not_applicable`; `counts` is `{broken, conditional, ugly, nit}`. It is checked, not
 drawn: its only effect on the page is the failed-reviewer notice.
 
 ### findings
 
-`{ "type": "findings", "findings": [ ... ], "empty": "No alarms." }`. Each finding
+`{ "type": "findings", "findings": [ ... ], "empty": "Nothing broken." }`. Each finding
 is its own card, with 32px between cards, in the order given. A card shows the
 why heading with the pills (severity, `test`, `comment`) inline at its end, then
 the file and line link, then the diff rows, then the finding's `explanation`
 (open), then four collapsible blocks, all collapsed, in this order: Suggestion,
 Details, Evidence and Check (its verdict and cause badges stay in the summary
 line). The blocks line up with the explanation's text. A finding has `id`, `source`, `sourcefile`,
-`line`, `explanation`, `severity` (`alarm`, `worry`, `bother` or `nit`, set by
+`line`, `explanation`, `severity` (`broken`, `conditional`, `ugly` or `nit`, set by
 triage, never by the reviewer) and these optional fields: `details`, `lineEnd`,
 `side` (`new` or `old`), `suggestion`, `evidence`, `link`, `location`
 (`verified`, `adjusted`, `unverified`), `verdict` (`confirmed`, `partly`,
@@ -214,5 +214,5 @@ not, and shows as "partly confirmed" under its severity tab), `reason`, `cause`,
 - `link` is shown as a link only when it starts with `https://`; otherwise the
   location is plain text and the build warns.
 - Colors mean the same thing everywhere. Never name a color in text; say
-  "alarm", "worry", "confirmed". The Legend button in the page header shows
+  "broken", "conditional", "confirmed". The Legend button in the page header shows
   the key.

@@ -183,7 +183,7 @@ class PureTest(unittest.TestCase):
             self.assertFalse(prctl.is_test_path(path), path)
 
     def test_a_severity_from_a_reviewer_is_ignored(self):
-        env, warns = prctl.normalize_envelope("security", self.envelope([self.finding(severity="alarm")]))
+        env, warns = prctl.normalize_envelope("security", self.envelope([self.finding(severity="broken")]))
         self.assertEqual(warns, [])
         self.assertNotIn("severity", env["findings"][0])
 
@@ -263,19 +263,19 @@ class PureTest(unittest.TestCase):
 
     # ---- summary ---------------------------------------------------------
 
-    def agent(self, key, status="done", alarm=0, worry=0, bother=0, nit=0):
+    def agent(self, key, status="done", broken=0, conditional=0, ugly=0, nit=0):
         return {"key": key, "title": key.title(), "status": status, "summary": "s",
-                "counts": {"alarm": alarm, "worry": worry, "bother": bother, "nit": nit}}
+                "counts": {"broken": broken, "conditional": conditional, "ugly": ugly, "nit": nit}}
 
     def test_summary_never_exceeds_four_sentences_by_the_shells_rule(self):
         pr = dict(PR, number=12)
-        findings = [{"severity": "alarm"}, {"severity": "nit"}, {"severity": "nit"}]
-        agents = [self.agent("a", alarm=1), self.agent("b", nit=2), self.agent("c"),
+        findings = [{"severity": "broken"}, {"severity": "nit"}, {"severity": "nit"}]
+        agents = [self.agent("a", broken=1), self.agent("b", nit=2), self.agent("c"),
                   self.agent("d", "failed"), self.agent("e", "not_applicable")]
         text = prctl.overview_summary(pr, agents, findings, refuted=1)
         self.assertLessEqual(len(SHELL_SENTENCE.split(text)), 4, text)
         self.assertIn("5 reviewers covered o/r#12 at hhhhhhh.", text)
-        self.assertIn("3 findings: 1 alarm, 0 worries, 0 bothers and 2 nits, and triage refuted 1.", text)
+        self.assertIn("3 findings: 1 broken, 0 conditional, 0 ugly and 2 nits, and triage refuted 1.", text)
         self.assertIn("1 reviewer failed and is missing from this review: D.", text)
         self.assertIn("1 found nothing and 1 did not apply.", text)
         clean = prctl.overview_summary(pr, [self.agent("a")], [])
@@ -488,13 +488,13 @@ class CollectTest(ReviewFixture):
 
 class ComposeTest(ReviewFixture):
     # What triage rates each fixture finding, unless a test says otherwise.
-    SEVERITY = {"security-1": "alarm", "security-2": "nit", "correctness-1": "worry", "performance-1": "nit"}
+    SEVERITY = {"security-1": "broken", "security-2": "nit", "correctness-1": "conditional", "performance-1": "nit"}
 
     def setUp(self):
         super().setUp()
-        self.write_envelope("security", {"status": "done", "summary": "one alarm", "findings": [
+        self.write_envelope("security", {"status": "done", "summary": "one broken", "findings": [
             self.f(), self.f(source="var x = 1", line=4)]})
-        self.write_envelope("correctness", {"status": "done", "summary": "worry", "findings": [
+        self.write_envelope("correctness", {"status": "done", "summary": "conditional", "findings": [
             self.f(details="Same thing.")]})
         self.write_envelope("performance", {"status": "done", "summary": "nit", "findings": [
             self.f(source="var x = 1", line=4)]})
@@ -535,22 +535,22 @@ class ComposeTest(ReviewFixture):
 
     def test_five_fixed_top_tabs_with_counts_and_only_populated_children(self):
         res, spec = self.compose()
-        keys = ["alarms", "worries", "bothers", "nits", "refuted"]
+        keys = ["broken", "conditional", "ugly", "nits", "refuted"]
         self.assertEqual([t["key"] for t in spec["tabs"]], keys)
         self.assertEqual([t["title"] for t in spec["tabs"]],
-                         ["Alarms 1", "Worries 1", "Bothers 0", "Nits 2", "Refuted 0"])
+                         ["Broken 1", "Conditional 1", "Ugly 0", "Nits 2", "Refuted 0"])
         self.assertEqual(res["tabs"], keys)
-        self.assertEqual(res["counts"], {"alarms": 1, "worries": 1, "bothers": 0, "nits": 2, "refuted": 0})
-        self.assertEqual(self.under(spec, "alarms"), {"security": ["security-1"]})
-        self.assertEqual(self.under(spec, "worries"), {"correctness": ["correctness-1"]})
-        self.assertNotIn("children", self.top(spec, "bothers"))
-        self.assertEqual(self.top(spec, "bothers")["blocks"][0]["empty"], "No bothers.")
+        self.assertEqual(res["counts"], {"broken": 1, "conditional": 1, "ugly": 0, "nits": 2, "refuted": 0})
+        self.assertEqual(self.under(spec, "broken"), {"security": ["security-1"]})
+        self.assertEqual(self.under(spec, "conditional"), {"correctness": ["correctness-1"]})
+        self.assertNotIn("children", self.top(spec, "ugly"))
+        self.assertEqual(self.top(spec, "ugly")["blocks"][0]["empty"], "Nothing ugly.")
         for t in spec["tabs"]:
             self.assertTrue(t["lede"])
-        child = self.top(spec, "alarms")["children"][0]
+        child = self.top(spec, "broken")["children"][0]
         self.assertEqual((child["title"], child["blocks"][0]["type"]), ("Security 1", "findings"))
         self.assertNotIn("lede", child)
-        self.assertNotIn("blocks", self.top(spec, "alarms"))
+        self.assertNotIn("blocks", self.top(spec, "broken"))
 
     def test_children_follow_the_roster_order_and_sort_findings_by_severity(self):
         _, spec = self.compose()
@@ -561,12 +561,12 @@ class ComposeTest(ReviewFixture):
             self.f(),
             self.f(sourcefile="a.go", line=2, details="Earlier file order.")]})
         prctl.cmd_collect(self.rdir)
-        self.triage({"security-1": {"severity": "nit"}, "security-2": {"severity": "worry"},
-                     "security-3": {"severity": "worry"}})
+        self.triage({"security-1": {"severity": "nit"}, "security-2": {"severity": "conditional"},
+                     "security-3": {"severity": "conditional"}})
         _, spec = self.compose()
-        worries = self.top(spec, "worries")["children"]
-        self.assertEqual([c["key"] for c in worries], ["correctness", "security"])
-        placed = [(f["sourcefile"], f["line"]) for f in worries[1]["blocks"][0]["findings"]]
+        conditional = self.top(spec, "conditional")["children"]
+        self.assertEqual([c["key"] for c in conditional], ["correctness", "security"])
+        placed = [(f["sourcefile"], f["line"]) for f in conditional[1]["blocks"][0]["findings"]]
         self.assertEqual(len(placed), 2)
         self.assertEqual(placed, sorted(placed))
 
@@ -581,22 +581,22 @@ class ComposeTest(ReviewFixture):
                      "correctness-1": {"verdict": "unproven", "reason": "cannot tell"}})
         res, spec = self.compose()
         self.assertEqual([t["title"] for t in spec["tabs"]],
-                         ["Alarms 0", "Worries 1", "Bothers 0", "Nits 2", "Refuted 1"])
+                         ["Broken 0", "Conditional 1", "Ugly 0", "Nits 2", "Refuted 1"])
         self.assertEqual(self.under(spec, "refuted"), {"security": ["security-1"]})
         gone = self.top(spec, "refuted")["children"][0]["blocks"][0]["findings"][0]
-        self.assertEqual((gone["severity"], gone["verdict"]), ("alarm", "refuted"))
-        self.assertEqual(self.under(spec, "worries"), {"correctness": ["correctness-1"]})
+        self.assertEqual((gone["severity"], gone["verdict"]), ("broken", "refuted"))
+        self.assertEqual(self.under(spec, "conditional"), {"correctness": ["correctness-1"]})
         self.assertEqual(self.under(spec, "nits")["security"], ["security-2"])
-        self.assertNotIn("security-1", sum(self.under(spec, "alarms").values(), []))
-        self.assertEqual(res["counts"], {"alarms": 0, "worries": 1, "bothers": 0, "nits": 2, "refuted": 1})
+        self.assertNotIn("security-1", sum(self.under(spec, "broken").values(), []))
+        self.assertEqual(res["counts"], {"broken": 0, "conditional": 1, "ugly": 0, "nits": 2, "refuted": 1})
 
     def test_a_partly_confirmed_finding_stays_under_its_severity_tab(self):
         self.triage({"security-1": {"verdict": "partly", "cause": "incorrect",
                                     "reason": "Holds: unchecked input. Fails: the claimed caller."}})
         res, spec = self.compose()
-        self.assertEqual(self.under(spec, "alarms"), {"security": ["security-1"]})
+        self.assertEqual(self.under(spec, "broken"), {"security": ["security-1"]})
         self.assertNotIn("security", self.under(spec, "refuted"))
-        found = self.top(spec, "alarms")["children"][0]["blocks"][0]["findings"][0]
+        found = self.top(spec, "broken")["children"][0]["blocks"][0]["findings"][0]
         self.assertEqual(found["verdict"], "partly")
         self.assertNotIn("cause", found)
         self.assertEqual(res["warnings"], [])
@@ -610,13 +610,13 @@ class ComposeTest(ReviewFixture):
         self.assertEqual(refuted["security-1"]["cause"], "out_of_scope")
         self.assertNotIn("cause", refuted["security-2"])
         self.assertTrue(any("security-2" in w and "cause" in w for w in res["warnings"]))
-        unproven = self.top(spec, "worries")["children"][0]["blocks"][0]["findings"][0]
+        unproven = self.top(spec, "conditional")["children"][0]["blocks"][0]["findings"][0]
         self.assertNotIn("cause", unproven)
 
     def test_a_reviewer_with_only_refuted_findings_has_no_child_under_the_severity_tabs(self):
         self.triage({"performance-1": {"verdict": "refuted", "cause": "incorrect", "reason": "not hot"}})
         _, spec = self.compose()
-        for key in ("alarms", "worries", "bothers", "nits"):
+        for key in ("broken", "conditional", "ugly", "nits"):
             self.assertNotIn("performance", self.under(spec, key))
         self.assertEqual(self.under(spec, "refuted"), {"performance": ["performance-1"]})
         self.assertEqual(self.top(spec, "nits")["title"], "Nits 1")
@@ -657,44 +657,44 @@ class ComposeTest(ReviewFixture):
             "ghost-1": {},
         })
         res, spec = self.compose()
-        first = self.top(spec, "alarms")["children"][0]["blocks"][0]["findings"][0]
+        first = self.top(spec, "broken")["children"][0]["blocks"][0]["findings"][0]
         self.assertEqual((first["verdict"], first["reason"]), ("confirmed", "reproduced"))
         self.assertEqual(first["also_found_by"], [{"key": "correctness", "title": "Correctness", "id": "correctness-1"}])
         gone = self.top(spec, "refuted")["children"][0]["blocks"][0]["findings"][0]
         self.assertEqual((gone["id"], gone["verdict"]), ("correctness-1", "refuted"))
-        perf = self.top(spec, "worries")["children"][0]["blocks"][0]["findings"][0]
+        perf = self.top(spec, "conditional")["children"][0]["blocks"][0]["findings"][0]
         self.assertEqual(perf["id"], "performance-1")
         self.assertNotIn("verdict", perf)
         self.assertEqual(res["triaged"], 3)
         self.assertTrue(any("performance-1" in w and "no severity" in w for w in res["warnings"]))
         self.assertIn("triage refuted 1", spec["overview"]["summary"])
 
-    def test_triage_owns_severity_and_an_unrated_finding_shows_as_a_worry(self):
+    def test_triage_owns_severity_and_an_unrated_finding_shows_as_a_conditional(self):
         self.triage(drop=("security-1",))
         res, spec = self.compose()
-        self.assertEqual(self.under(spec, "worries"),
+        self.assertEqual(self.under(spec, "conditional"),
                          {"correctness": ["correctness-1"], "security": ["security-1"]})
-        self.assertEqual(res["counts"]["alarms"], 0)
-        self.assertTrue(any("security-1" in w and "worry" in w for w in res["warnings"]))
-        self.assertEqual([t["title"] for t in spec["tabs"]][1], "Worries 2")
+        self.assertEqual(res["counts"]["broken"], 0)
+        self.assertTrue(any("security-1" in w and "conditional" in w for w in res["warnings"]))
+        self.assertEqual([t["title"] for t in spec["tabs"]][1], "Conditional 2")
 
     def test_a_reviewers_own_severity_does_not_place_a_finding(self):
         self.write_envelope("performance", {"status": "done", "summary": "nit", "findings": [
-            self.f(source="var x = 1", line=4, severity="alarm")]})
+            self.f(source="var x = 1", line=4, severity="broken")]})
         prctl.cmd_collect(self.rdir)
         _, spec = self.compose()
         self.assertEqual(self.under(spec, "nits")["performance"], ["performance-1"])
-        self.assertNotIn("performance", self.under(spec, "alarms"))
+        self.assertNotIn("performance", self.under(spec, "broken"))
 
     def test_test_code_cards_are_flagged_and_follow_the_other_cards(self):
         self.files[(HEAD, "a_test.go")] = "package a\nfunc TestNew() {}\n"
         self.write_envelope("security", {"status": "done", "summary": "two", "findings": [
             self.f(sourcefile="a_test.go", source="func TestNew() {}", line=2), self.f()]})
         prctl.cmd_collect(self.rdir)
-        self.triage({"security-1": {"severity": "alarm"}, "security-2": {"severity": "nit"}})
+        self.triage({"security-1": {"severity": "broken"}, "security-2": {"severity": "nit"}})
         _, spec = self.compose()
-        alarms = self.top(spec, "alarms")["children"][0]["blocks"][0]["findings"]
-        self.assertEqual([(f["id"], f.get("test", False)) for f in alarms], [("security-1", True)])
+        broken = self.top(spec, "broken")["children"][0]["blocks"][0]["findings"]
+        self.assertEqual([(f["id"], f.get("test", False)) for f in broken], [("security-1", True)])
         self.triage({"security-1": {"severity": "nit"}, "security-2": {"severity": "nit"}})
         _, spec = self.compose()
         nits = {c["key"]: c["blocks"][0]["findings"] for c in self.top(spec, "nits")["children"]}
@@ -711,8 +711,8 @@ class ComposeTest(ReviewFixture):
     def test_roster_counts_come_from_triage_ratings(self):
         _, spec = self.compose()
         by_key = {a["key"]: a for a in spec["overview"]["blocks"][0]["agents"]}
-        self.assertEqual(by_key["security"]["counts"], {"alarm": 1, "worry": 0, "bother": 0, "nit": 1})
-        self.assertEqual(by_key["correctness"]["counts"], {"alarm": 0, "worry": 1, "bother": 0, "nit": 0})
+        self.assertEqual(by_key["security"]["counts"], {"broken": 1, "conditional": 0, "ugly": 0, "nit": 1})
+        self.assertEqual(by_key["correctness"]["counts"], {"broken": 0, "conditional": 1, "ugly": 0, "nit": 0})
 
     def test_a_broken_triage_file_costs_the_verdicts_not_the_page(self):
         with open(os.path.join(self.rdir, "triaged.json"), "w") as f:
@@ -720,8 +720,8 @@ class ComposeTest(ReviewFixture):
         res, spec = self.compose()
         self.assertEqual(res["triaged"], 0)
         self.assertEqual(len(res["warnings"]), 2)
-        self.assertEqual(res["counts"]["worries"], 4)
-        self.assertNotIn("verdict", self.top(spec, "worries")["children"][0]["blocks"][0]["findings"][0])
+        self.assertEqual(res["counts"]["conditional"], 4)
+        self.assertNotIn("verdict", self.top(spec, "conditional")["children"][0]["blocks"][0]["findings"][0])
 
     def test_no_findings_still_gives_the_five_tabs_with_zero_counts(self):
         for key in ("security", "correctness", "performance"):
@@ -729,12 +729,12 @@ class ComposeTest(ReviewFixture):
         prctl.cmd_collect(self.rdir)
         res, spec = self.compose()
         self.assertEqual([t["title"] for t in spec["tabs"]],
-                         ["Alarms 0", "Worries 0", "Bothers 0", "Nits 0", "Refuted 0"])
+                         ["Broken 0", "Conditional 0", "Ugly 0", "Nits 0", "Refuted 0"])
         for t in spec["tabs"]:
             self.assertNotIn("children", t)
             self.assertEqual(t["blocks"][0]["findings"], [])
             self.assertTrue(t["blocks"][0]["empty"])
-        self.assertEqual(res["counts"], {"alarms": 0, "worries": 0, "bothers": 0, "nits": 0, "refuted": 0})
+        self.assertEqual(res["counts"], {"broken": 0, "conditional": 0, "ugly": 0, "nits": 0, "refuted": 0})
         self.assertIn("No reviewer reported an issue.", spec["overview"]["summary"])
 
     def test_out_must_sit_under_tmp(self):
@@ -760,7 +760,7 @@ class TriageMergeTest(ReviewFixture):
 
     def row(self, fid, **over):
         cores.write_json(os.path.join(self.tdir, f"{fid}.json"),
-                         dict({"id": fid, "verdict": "confirmed", "severity": "worry", "reason": "ok"}, **over))
+                         dict({"id": fid, "verdict": "confirmed", "severity": "conditional", "reason": "ok"}, **over))
 
     def merged(self):
         res = prctl.cmd_triage_merge(self.rdir)

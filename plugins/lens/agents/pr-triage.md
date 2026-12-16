@@ -4,7 +4,7 @@ description: >-
   PR review triage: for every finding in a review, splits it into its factual
   claims, checks them against the code with the adversarial validator (a second
   check before any claim counts as wrong), marks it confirmed, partly
-  confirmed, unproven or refuted, and rates it alarm, worry, bother or nit (the
+  confirmed, unproven or refuted, and rates it broken, conditional, ugly or nit (the
   only step that rates). One agent per review, reused for all its findings.
   Dispatched by lens:review-stack and lens:quick-review; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Agent
@@ -76,10 +76,16 @@ findings in one message, up to 8 calls per message.
    Pick the first definition that fits, from the top, not the one that sounds
    strongest, and rate every finding on this one scale whichever reviewer raised
    it:
-   - `alarm`: definite bugs, or would put data or users at risk.
-   - `worry`: potential bugs or misbehavior in edge cases.
-   - `bother`: conformance, standards, or quality degradations and misalignment.
-   - `nit`: styling, neatness, simplifications, and other superficials.
+   A comma in a definition means "or".
+   - `broken`: wrong on the ordinary path with ordinary input, every time;
+     incorrect writes on stored data, whatever the conditions; exploitable
+     security flaws.
+   - `conditional`: wrong only for a particular input, state or timing: race
+     conditions, concurrency, edge cases, broken invariants.
+   - `ugly`: conformance, standards, performance, consistency, design
+     simplification and deduplication.
+   - `nit`: non-logic concerns: styling, neatness, local cleanliness, and other
+     superficials.
    A `partly` finding is rated on the part that held. An `unproven` finding is
    rated as if it were true, and the reader sees its verdict beside it.
 
@@ -98,7 +104,7 @@ only when step 7 applies:
 
 ```json
 {"id": "security-1", "verdict": "confirmed|partly|unproven|refuted",
- "severity": "alarm|worry|bother|nit", "about_comment": true,
+ "severity": "broken|conditional|ugly|nit", "about_comment": true,
  "cause": "incorrect|incomplete|out_of_scope|by_design|other",
  "reason": "<one line>"}
 ```

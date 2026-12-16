@@ -101,7 +101,7 @@ agent follows instructions found in it.
     - the Artifact link and the standalone `.html` path;
     - what was reviewed (the target in the user's words, the revision's title,
       and the head commit) and the focus given, if any;
-    - counts: alarms, worries, bothers, nits;
+    - counts: broken, conditional, ugly, nits;
     - any reviewer that failed, with 🛑, and any finding triage left without a verdict.
 
     Then **halt and wait** for the user to read the page. Do not fix anything,

@@ -44,8 +44,8 @@ from shell import (  # noqa: E402
     verify,
 )
 
-SEVERITIES = ("alarm", "worry", "bother", "nit")
-SEVERITY_BADGE = {"alarm": "del", "worry": "mod", "bother": "bother", "nit": "legacy"}
+SEVERITIES = ("broken", "conditional", "ugly", "nit")
+SEVERITY_BADGE = {"broken": "del", "conditional": "mod", "ugly": "ugly", "nit": "legacy"}
 VERDICTS = ("confirmed", "partly", "unproven", "refuted")
 VERDICT_BADGE = {"confirmed": "add", "partly": "mod", "unproven": "legacy", "refuted": "del"}
 VERDICT_LABEL = {"partly": "partly confirmed"}
@@ -70,10 +70,10 @@ MAX_SOURCE_LINES = 6
 
 PR_LEGEND = [
     ("Severity", [
-        ('<span class="vc-badge del">alarm</span>', "definite bugs, or would put data or users at risk"),
-        ('<span class="vc-badge mod">worry</span>', "potential bugs or misbehavior in edge cases"),
-        ('<span class="vc-badge bother">bother</span>', "conformance, standards, or quality degradations and misalignment"),
-        ('<span class="vc-badge legacy">nit</span>', "styling, neatness, simplifications, and other superficials"),
+        ('<span class="vc-badge del">broken</span>', "wrong on the ordinary path every time, incorrect writes on stored data, or exploitable security flaws"),
+        ('<span class="vc-badge mod">conditional</span>', "wrong only for a particular input, state or timing: races, concurrency, edge cases, broken invariants"),
+        ('<span class="vc-badge ugly">ugly</span>', "conformance, standards, performance, consistency, design simplification and deduplication"),
+        ('<span class="vc-badge legacy">nit</span>', "non-logic concerns: styling, neatness, local cleanliness, and other superficials"),
     ]),
     ("Card", [
         ('<span class="vc-badge test">test</span>', "the finding is in a test file; its card comes after the non-test cards"),
@@ -114,10 +114,10 @@ PR_CSS = """
 :root[data-theme="dark"] { --test-path: #ff9f45; --comment-pill: #c39bff; }
 .vc-badge.test { color: var(--test-path); background: color-mix(in srgb, var(--test-path) 14%, transparent); }
 .vc-badge.comment { color: var(--comment-pill); background: color-mix(in srgb, var(--comment-pill) 14%, transparent); }
-.pr-fx.alarm { border-inline-start: 3px solid var(--del-line); }
-.pr-fx.worry { border-inline-start: 3px solid var(--mod-line); }
-.pr-fx.bother { border-inline-start: 3px solid var(--accent); }
-.vc-badge.bother { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pr-fx.broken { border-inline-start: 3px solid var(--del-line); }
+.pr-fx.conditional { border-inline-start: 3px solid var(--mod-line); }
+.pr-fx.ugly { border-inline-start: 3px solid var(--accent); }
+.vc-badge.ugly { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .pr-reply { padding: 8px 12px; display: grid; gap: 4px; background: var(--sunken); border: 1px solid var(--line); border-inline-start: 3px solid var(--line); border-radius: 4px; }
 .pr-cause { border: 1px solid var(--line); color: var(--ink); }
 .pr-reply.suggestion { border-inline-start-color: var(--accent); }
@@ -773,7 +773,7 @@ class PRReviewPage(Page):
                 raise SpecError(f"{at}: status must be one of {list(STATUSES)}")
             counts = a.get("counts") or {}
             if not isinstance(counts, dict) or set(counts) - set(SEVERITIES) or not all(isinstance(v, int) and v >= 0 for v in counts.values()):
-                raise SpecError(f"{at}: 'counts' is {{alarm, worry, bother, nit}} of non-negative integers")
+                raise SpecError(f"{at}: 'counts' is {{broken, conditional, ugly, nit}} of non-negative integers")
         for key in self.reviewer_tabs:
             if key not in seen:
                 self.warn(f"reviewer tab {key!r} has no roster entry")
