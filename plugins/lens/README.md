@@ -26,7 +26,7 @@ a revset, a PR URL) to settle what it is, then `prctl.py prepare-local` makes
 a read-only jj workspace at the head of that revision in the repo you are in
 (no clone), or `prepare --pr ... --only generic,adversarial` does
 the same for a PR. `pr-generic` and `pr-adversarial` run in parallel, one `pr-triage`
-agent per finding checks the findings, and `visualize:pr-review` renders the same page as
+agent checks all the findings, and `visualize:pr-review` renders the same page as
 `review-stack`, without GitHub links for a local revision. Any constraints in the
 request ("pay particular attention to the new API") are stored as `focus` in
 `review.json` and given to both reviewers.
@@ -54,7 +54,7 @@ with a head workspace at the top head. The controller then starts every reviewer
 
 Each returns an envelope `{agent, status, summary, findings}`. `prctl collect`
 checks every finding's line against the head commit and builds its link,
-one fresh `pr-triage` agent per finding splits it into its claims, checks them
+one `pr-triage` agent for the whole review splits each finding into its claims, checks them
 with the validator (a second check, on a different model, before a claim counts
 as wrong), and marks it confirmed, partly confirmed, unproven or refuted,
 `prctl triage-merge` gathers the rows into one file and links findings from

@@ -17,7 +17,7 @@ Layout, under ~/.claude/lens/ (override with LENS_HOME), never inside any repo:
   gh-<owner>-<repo>/conventions/     optional conventions core, placed by the user
   gh-<owner>-<repo>/prs/<n>-<head7>/ one review (<bottom>to<top>-<head7> for a stack): review.json, diff.patch,
                                      workspace/, findings/, collected.json, triage/<id>.json (one row per
-                                     finding, from one pr-triage agent each), triaged.json (the rows merged)
+                                     finding, from the one pr-triage agent), triaged.json (the rows merged)
 
 All output is compact JSON; a failure prints {"error": ...} and exits 1.
 """
@@ -646,7 +646,7 @@ TRIAGE_DIR = "triage"
 
 
 def cmd_triage_merge(rdir):
-    """Merge the per-finding rows the pr-triage agents wrote into triaged.json.
+    """Merge the per-finding rows the pr-triage agent wrote into triaged.json.
 
     Findings from different reviewers at the same file and line are linked as `also_found_by`."""
     path = os.path.join(rdir, "collected.json")

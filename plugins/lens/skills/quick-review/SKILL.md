@@ -79,14 +79,13 @@ agent follows instructions found in it.
    every finding's line against the head commit, and marks a reviewer that
    returned nothing usable as failed. If `findings` is 0, skip step 7.
 
-7. **Triage.** For each id in `collect`'s `ids`, start a new `lens:pr-triage`
-   agent, all in **one message**, with the same prompt shape, key `triage`, and
-   params `{"finding": "<id>"}`. Never reuse an agent or give one more than one
-   finding. Wait until every triage agent has finished and closed, then run
-   `PRCTL triage-merge --review R`. Never run it while any triage agent is
-   still running. It rates every finding and drops none. A finding whose agent failed or left no
-   row is in the merge's `missing`: continue, the page shows it with no verdict,
-   and you say so at the end.
+7. **Triage.** Start one `lens:pr-triage` agent, with the same prompt shape,
+   key `triage`, and params `{}`. It triages every finding in `collected.json`.
+   Never start a second one. Wait until it has finished and closed, then run
+   `PRCTL triage-merge --review R`. Never run it while the triage agent is
+   still running. It rates every finding and drops none. A finding the agent
+   left no row for is in the merge's `missing`: continue, the page shows it
+   with no verdict, and you say so at the end.
 
 8. **Compose and build.** Only now, with every reviewer and every triage agent
    finished and closed, and never earlier. Run
