@@ -56,9 +56,8 @@ against the code, so pass them through as given.
   statement and, only when needed, `was`. Each part is one sentence, at most.
   `if` is the cause, `then` is the consequence. `was` says what the changed or
   removed thing used to do, and is left out when `if` already explains the
-  change. Write resources, identifiers and paths in backticks and put the one
-  thing the reader must not miss in **bold**; only backticks and `**bold**` are
-  rendered in these three parts. Examples:
+  change. Write resources, identifiers and paths in backticks; only backticks
+  are rendered in these three parts. Examples:
   - `if`: "`foo.yes` gets replaced by `bar.yes`" / `then`: "the lower-level `foo.close` never gets called"
   - `if`: "no test is added to cover a nil case" / `then`: "the caller might panic when `a.b` is nil"
   - `if`: "this comment gets removed" / `then`: "future callers won't be aware of invariant `qux`" / `was`: "explained an out-of-code assumption about `qux` state"

@@ -118,7 +118,7 @@ PR_CSS = """
 .pr-fx.conditional { border-inline-start: 3px solid var(--mod-line); }
 .pr-fx.ugly { border-inline-start: 3px solid var(--accent); }
 .vc-badge.ugly { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.pr-reply { padding: 8px 12px; display: grid; gap: 4px; background: var(--sunken); border: 1px solid var(--line); border-inline-start: 3px solid var(--line); border-radius: 4px; }
+.pr-reply { padding: 8px 12px; display: grid; gap: 4px; background: var(--sunken); border: 0; border-inline-start: 3px solid var(--line); border-radius: 4px; }
 .pr-cause { border: 1px solid var(--line); color: var(--ink); }
 .pr-reply.suggestion { border-inline-start-color: var(--accent); }
 details.pr-reply > summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; cursor: pointer; list-style: none; }
@@ -130,7 +130,6 @@ details.pr-reply[open] > summary { margin-block-end: 4px; }
 .pr-reply.confirmed { border-inline-start-color: var(--add-line); }
 .pr-reply.partly { border-inline-start-color: var(--mod-line); }
 .pr-reply.refuted { border-inline-start-color: var(--del-line); }
-.pr-diff { border-bottom: 1px solid var(--line); }
 .pr-loc { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 8px 12px; background: var(--sunken); font-family: var(--font-mono); font-size: var(--step--1); min-width: 0; overflow-wrap: anywhere; }
 .pr-dscroll { overflow-x: auto; max-width: 100%; }
 .pr-dt { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.55; }
@@ -155,9 +154,9 @@ details.pr-reply[open] > summary { margin-block-end: 4px; }
 .pr-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .pr-why { font-weight: 700; overflow-wrap: anywhere; }
 .pr-pills { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.pr-key { font-weight: 700; }
+.pr-key { font-weight: 700; color: color-mix(in srgb, #4c9aff 50%, var(--ink)); }
 .pr-explain { display: grid; gap: 3px; padding-block: 8px; }
-.pr-explain .vc-item-key.if, .pr-explain .vc-item-key.then, .pr-explain .vc-was .vc-was-label { color: var(--ink); }
+.pr-explain .vc-item-key.if, .pr-explain .vc-item-key.then, .pr-explain .vc-was .vc-was-label { color: color-mix(in srgb, #4c9aff 50%, var(--ink)); }
 .pr-explain .vc-was { margin-block-start: 14px; }
 .pr-md { display: grid; gap: 8px; min-width: 0; }
 .pr-md p, .pr-md ul, .pr-md ol { margin: 0; }
