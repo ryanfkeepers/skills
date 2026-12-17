@@ -214,6 +214,90 @@ class CoresTest(unittest.TestCase):
         self.assertIn("built", out["summary"])
         self.assertTrue(cores.core_graph_present(self.home, st["repo_slug"]))
 
+    # ---- core graph owner ------------------------------------------------
+
+    def github_checkout(self, remote="git@github.com:O/R.git"):
+        """The checkout tracks GitHub; the home's clone comes from a copy of its git store that only push() updates."""
+        sh(self.repo, "jj", "git", "remote", "add", "origin", remote)
+        self.remote = os.path.join(self.tmp.name, "remote.git")
+        self.push()
+        real = cores.clone_url
+        cores.clone_url = lambda owner, repo: self.remote
+        self.addCleanup(lambda: setattr(cores, "clone_url", real))
+
+    def push(self):
+        sh(self.repo, "jj", "git", "export")
+        shutil.rmtree(self.remote, ignore_errors=True)
+        shutil.copytree(jj_out(self.repo, "git", "root"), self.remote)
+
+    def move_main(self, name):
+        sh(self.repo, "jj", "new", "main")
+        self.commit(name, "package a\n", name)
+        sh(self.repo, "jj", "bookmark", "set", "main", "-r", "@-")
+
+    def test_core_graph_of_a_github_repo_is_owned_by_the_homes_clone_not_the_checkout(self):
+        self.github_checkout()
+        _, st = self.new_run()
+        self.assertEqual(st["repo_slug"], "gh-o-r")
+        self.assertIn("built", cores.graph_core_lens(st, self.home)["summary"])
+        clone = os.path.join(self.home, "gh-o-r", "repo")
+        self.assertIn(cores.CORE_WORKSPACE, jj_out(clone, "workspace", "list"))
+        self.assertNotIn(cores.CORE_WORKSPACE, jj_out(self.repo, "workspace", "list"))
+        self.assertEqual(cores.read_text(cores.graph_paths(self.home, "gh-o-r")["commit"]), self.commit_id("main"))
+
+    def test_pushed_trunk_advances_the_one_core(self):
+        self.github_checkout()
+        _, st = self.new_run()
+        cores.graph_core_lens(st, self.home)
+        self.move_main("d.go")
+        self.push()
+        self.assertIn("advanced", cores.graph_core_lens(st, self.home)["summary"])
+        self.assertEqual(cores.read_text(cores.graph_paths(self.home, "gh-o-r")["commit"]), self.commit_id("main"))
+
+    def test_trunk_that_is_not_pushed_cannot_move_the_core_and_says_so(self):
+        self.github_checkout()
+        _, st = self.new_run()
+        cores.graph_core_lens(st, self.home)
+        self.move_main("d.go")
+        with self.assertRaisesRegex(cores.CoreError, "not on the remote"):
+            cores.graph_core_lens(st, self.home)
+
+    def test_a_run_on_unpushed_trunk_snapshots_the_old_core_instead_of_failing(self):
+        self.github_checkout()
+        run0, st0 = self.new_run()
+        self.workspace(run0, st0)
+        cores.graph_core_lens(st0, self.home)
+        built_at = self.commit_id("main")
+        self.move_main("d.go")
+        run, st = self.new_run()
+        self.workspace(run, st)
+        cores.graph_lens(run, st, self.home)
+        with open(os.path.join(run, "snapshot.json")) as f:
+            self.assertEqual(json.load(f)["core_commit"], built_at)
+        self.assertEqual(cores.read_text(cores.graph_paths(self.home, "gh-o-r")["commit"]), built_at)
+        self.assertEqual(self.updates[-1][0], self.ws(run)["path"])
+
+    def test_a_core_graph_in_an_older_home_is_used_read_only(self):
+        _, st = self.new_run()
+        slug = st["repo_slug"]
+        old = "repo-0ea2258f"
+        old_out = os.path.join(self.home, old, "graph", "core", "out")
+        os.makedirs(old_out)
+        open(os.path.join(old_out, "graph.json"), "w").close()
+        with open(os.path.join(self.home, old, "graph", "core", "commit"), "w") as f:
+            f.write("abc\n")
+        os.makedirs(os.path.join(self.home, old, "run1"))
+        cores.write_json(os.path.join(self.home, old, "run1", "status.json"), {"repo": self.repo})
+        paths = cores.graph_paths(self.home, slug)
+        self.assertEqual((paths["legacy"], paths["home"]), (True, old))
+        self.assertTrue(cores.core_graph_present(self.home, slug))
+        self.assertEqual(cores.missing_cores(self.home, slug)[0], "conventions")
+        out = cores.graph_core_lens(st, self.home)
+        self.assertIn("older home", out["summary"])
+        self.assertEqual(self.updates, [])
+        self.assertEqual(cores.read_text(os.path.join(self.home, old, "graph", "core", "commit")), "abc")
+        self.assertFalse(os.path.exists(os.path.join(self.home, slug, "graph", "core")))
+
     # ---- cleanup ---------------------------------------------------------
 
     def test_cleanup_forgets_and_removes_workspace(self):
@@ -330,3 +414,142 @@ if __name__ == "__main__":
         self.pend("contract-layers/repo/contract-layers.md", "l")
         cores.promote(self.run, self.home, self.slug, "contract-layers")
         self.assertEqual(cores.missing_cores(self.home, self.slug), [])
+
+
+def make_checkout(path, *remotes):
+    os.makedirs(path)
+    sh(path, "jj", "git", "init")
+    for name, url in remotes:
+        sh(path, "jj", "git", "remote", "add", name, url)
+    return os.path.realpath(path)
+
+
+@unittest.skipUnless(HAS_JJ, "jj not installed")
+class SlugTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = os.path.realpath(self.tmp.name)
+
+    def checkout(self, name, *remotes):
+        return make_checkout(os.path.join(self.root, name), *remotes)
+
+    def test_a_github_remote_names_the_home_whatever_its_url_form(self):
+        for i, url in enumerate(("git@github.com:Veeam-VDC/Foo.git", "https://github.com/Veeam-VDC/Foo.git",
+                                 "https://github.com/Veeam-VDC/Foo", "ssh://git@github.com/Veeam-VDC/Foo.git",
+                                 "https://tok@github.com/Veeam-VDC/Foo/")):
+            repo = self.checkout(f"c{i}", ("origin", url))
+            self.assertEqual(cores.repo_slug(repo), "gh-veeam-vdc-foo", url)
+
+    def test_prctl_and_lensctl_name_one_repo_the_same_way(self):
+        repo = self.checkout("c", ("origin", "git@github.com:Veeam-VDC/Foo.git"))
+        self.assertEqual(cores.repo_slug(repo), cores.gh_slug("Veeam-VDC", "Foo"))
+
+    def test_checkouts_and_worktrees_of_one_github_repo_share_a_home(self):
+        a = self.checkout("a", ("origin", "git@github.com:o/r.git"))
+        b = self.checkout("elsewhere-b", ("origin", "https://github.com/o/r.git"))
+        sh(a, "jj", "workspace", "add", os.path.join(self.root, "wt"))
+        self.assertEqual({cores.repo_slug(a), cores.repo_slug(b), cores.repo_slug(os.path.join(self.root, "wt"))},
+                         {"gh-o-r"})
+
+    def test_same_name_different_github_owners_stay_apart(self):
+        a = self.checkout("a", ("origin", "git@github.com:alcionai/clues.git"))
+        b = self.checkout("b", ("origin", "git@github.com:Veeam-VDC/clues.git"))
+        self.assertNotEqual(cores.repo_slug(a), cores.repo_slug(b))
+
+    def test_a_fork_shares_the_home_of_the_repo_its_prs_target(self):
+        repo = self.checkout("f", ("origin", "git@github.com:me/r.git"), ("upstream", "git@github.com:o/r.git"))
+        self.assertEqual(cores.repo_slug(repo), "gh-o-r")
+
+    def test_without_a_github_remote_the_home_is_named_by_path(self):
+        a = self.checkout("My Repo")
+        b = self.checkout("x/My Repo", ("origin", "git@gitlab.com:o/r.git"))
+        self.assertRegex(cores.repo_slug(a), r"^local-my-repo-[0-9a-f]{8}$")
+        self.assertNotEqual(cores.repo_slug(a), cores.repo_slug(b))
+        self.assertEqual(cores.repo_slug(a), cores.repo_slug(a + "/"))
+        plain = os.path.join(self.root, "not-jj")
+        os.makedirs(plain)
+        self.assertRegex(cores.repo_slug(plain), r"^local-not-jj-[0-9a-f]{8}$")
+
+
+@unittest.skipUnless(HAS_JJ, "jj not installed")
+class LegacyHomeTest(unittest.TestCase):
+    """Cores built under lensctl's older <basename>-<hash> name stay found, read-only."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = os.path.realpath(self.tmp.name)
+        self.home = os.path.join(root, "home")
+        self.repo = make_checkout(os.path.join(root, "r"), ("origin", "git@github.com:o/r.git"))
+        self.slug = cores.repo_slug(self.repo)
+        self.old = "r-0ea2258f"
+
+    def older_home(self, name, repo, with_conventions=True):
+        folder = os.path.join(self.home, name)
+        os.makedirs(os.path.join(folder, "run1"))
+        cores.write_json(os.path.join(folder, "run1", "status.json"), {"repo": repo})
+        if with_conventions:
+            os.makedirs(os.path.join(folder, "conventions"))
+            for f in ("code.md", "tests.md"):
+                with open(os.path.join(folder, "conventions", f), "w") as h:
+                    h.write("old " + f)
+        return folder
+
+    def test_an_older_home_is_found_by_the_repo_its_runs_recorded(self):
+        self.older_home(self.old, self.repo)
+        self.older_home("other-1", os.path.join(self.tmp.name, "gone"))
+        self.older_home(self.slug, self.repo)
+        self.assertEqual(cores.legacy_homes(self.home, self.slug), [self.old])
+        self.assertEqual(cores.searched(self.home, self.slug),
+                         [os.path.join(self.home, self.slug), os.path.join(self.home, self.old)])
+
+    def test_conventions_are_read_from_the_older_home_when_the_own_home_has_none(self):
+        old = self.older_home(self.old, self.repo)
+        self.assertEqual(cores.missing_cores(self.home, self.slug), ["graph", "contract-layers"])
+        files = cores.resolve(self.home, self.slug, "conventions", ["x.go"])
+        self.assertEqual(files, [os.path.join(old, "conventions", "code.md"), os.path.join(old, "conventions", "tests.md")])
+
+    def test_services_and_roots_of_an_older_core_are_read_too(self):
+        old = self.older_home(self.old, self.repo, with_conventions=False)
+        svc = os.path.join(old, "services", "ingest", "conventions")
+        os.makedirs(svc)
+        with open(os.path.join(svc, "code.md"), "w") as f:
+            f.write("svc")
+        with open(os.path.join(old, "services", "ingest", "root.txt"), "w") as f:
+            f.write("services/ingest\n")
+        files = cores.resolve(self.home, self.slug, "conventions", ["services/ingest/a.go"])
+        self.assertEqual(files, [os.path.join(svc, "code.md")])
+
+    def test_the_own_home_wins_once_it_has_a_core(self):
+        old = self.older_home(self.old, self.repo)
+        own = os.path.join(self.home, self.slug, "conventions")
+        os.makedirs(own)
+        for f in ("code.md", "tests.md"):
+            with open(os.path.join(own, f), "w") as h:
+                h.write("new")
+        self.assertEqual(cores.resolve(self.home, self.slug, "conventions", ["x.go"]),
+                         [os.path.join(own, "code.md"), os.path.join(own, "tests.md")])
+        self.assertTrue(os.path.isfile(os.path.join(old, "conventions", "code.md")))
+
+    def test_promote_writes_the_own_home_and_leaves_the_older_one_untouched(self):
+        old = self.older_home(self.old, self.repo)
+        run = os.path.join(self.tmp.name, "run")
+        for f in ("code.md", "tests.md"):
+            os.makedirs(os.path.join(run, "pending", "conventions", "repo"), exist_ok=True)
+            with open(os.path.join(run, "pending", "conventions", "repo", f), "w") as h:
+                h.write("refreshed")
+        cores.promote(run, self.home, self.slug, "conventions")
+        with open(os.path.join(old, "conventions", "code.md")) as f:
+            self.assertEqual(f.read(), "old code.md")
+        with open(os.path.join(self.home, self.slug, "conventions", "code.md")) as f:
+            self.assertEqual(f.read(), "refreshed")
+
+    def test_legacy_report_lists_what_each_older_home_holds(self):
+        old = self.older_home(self.old, self.repo)
+        self.older_home("empty-1", self.repo, with_conventions=False)
+        self.assertEqual(cores.legacy_report(self.home, self.slug), [{"dir": old, "cores": ["conventions"]}])
+
+    def test_a_missing_lens_home_has_no_older_homes(self):
+        self.assertEqual(cores.legacy_homes(self.home, self.slug), [])
+        self.assertEqual(cores.searched(self.home, self.slug), [os.path.join(self.home, self.slug)])

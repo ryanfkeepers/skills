@@ -8,11 +8,16 @@ core:      locates, resolves and promotes the user-approved markdown cores
            (conventions, contract-layers).
 
 Every write to a core happens under the repo's graph/.lock flock.
+
+One repo has one home, <lens home>/<slug>/, named by repo_slug (or gh_slug when only owner and repo are known).
+Cores built under an older name are found read-only through legacy_homes; nothing is moved.
 """
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -60,8 +65,116 @@ def is_ancestor(repo, older, newer):
     return bool(out.split())
 
 
+# ---- names and homes -----------------------------------------------------
+
+GITHUB_REMOTE = re.compile(
+    r"^(?:https?://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
+
+
+def gh_slug(owner, repo):
+    return f"gh-{owner}-{repo}".lower()
+
+
+def clone_url(owner, repo):
+    return f"https://github.com/{owner}/{repo}.git"
+
+
+def remote_urls(repo):
+    code, out, _ = runner(["jj", "--no-pager", "-R", repo, "git", "remote", "list"])
+    urls = {}
+    for line in out.splitlines() if code == 0 else []:
+        parts = line.split(None, 1)
+        if len(parts) == 2:
+            urls[parts[0]] = parts[1].strip()
+    return urls
+
+
+def github_origin(repo):
+    """(owner, repo) of the GitHub repo a checkout tracks, or None. upstream wins over origin, so a fork's
+    checkout shares the home of the repo its PRs target."""
+    urls = remote_urls(repo)
+    for name in ("upstream", "origin"):
+        m = GITHUB_REMOTE.match(urls.get(name, ""))
+        if m:
+            return m.groups()
+    return None
+
+
+def repo_slug(repo):
+    """The one name of a repo's home: gh-<owner>-<repo> when the checkout tracks GitHub, else
+    local-<basename>-<sha256(realpath)[:8]>. Every checkout and worktree of a GitHub repo shares one home."""
+    repo = os.path.realpath(repo)
+    gh = github_origin(repo)
+    if gh:
+        return gh_slug(*gh)
+    name = re.sub(r"[^a-z0-9_-]", "-", os.path.basename(repo).lower())
+    return f"local-{name}-{hashlib.sha256(repo.encode()).hexdigest()[:8]}"
+
+
 def repo_home(home, slug):
     return os.path.join(home, slug)
+
+
+def recorded_repo(folder):
+    """The checkout path a home's lensctl runs were made for, or None."""
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name, "status.json")
+        if os.path.isfile(path):
+            try:
+                return read_json(path).get("repo")
+            except (ValueError, OSError):
+                continue
+    return None
+
+
+def legacy_homes(home, slug):
+    """Other homes whose runs were made for the repo this slug names: lensctl's older <basename>-<hash> homes."""
+    found = []
+    if not os.path.isdir(home):
+        return found
+    for name in sorted(os.listdir(home)):
+        folder = os.path.join(home, name)
+        if name == slug or not os.path.isdir(folder):
+            continue
+        repo = recorded_repo(folder)
+        if repo and os.path.isdir(repo) and repo_slug(repo) == slug:
+            found.append(name)
+    return found
+
+
+def serving(home, slug, present):
+    """The home that holds a core: the repo's own first, else an older home of the same repo, else the own."""
+    if present(home, slug):
+        return slug
+    for old in legacy_homes(home, slug):
+        if present(home, old):
+            return old
+    return slug
+
+
+def searched(home, slug):
+    """Every directory a core lookup for this repo reads, own home first."""
+    return [repo_home(home, s) for s in [slug] + legacy_homes(home, slug)]
+
+
+def legacy_report(home, slug):
+    """What older homes of this repo hold, for init to show the user. Reads only."""
+    rows = []
+    for old in legacy_homes(home, slug):
+        have = [k for k, present in CORE_PRESENT.items() if present(home, old)]
+        if have:
+            rows.append({"dir": repo_home(home, old), "cores": have})
+    return rows
+
+
+def ensure_clone(url, clone):
+    """The home's managed jj clone of the repo, made on first use."""
+    if os.path.isdir(os.path.join(clone, ".jj")):
+        return
+    if os.path.exists(clone):
+        shutil.rmtree(clone)
+    os.makedirs(os.path.dirname(clone), exist_ok=True)
+    must(["jj", "--no-pager", "git", "clone", url, clone])
 
 
 @contextlib.contextmanager
@@ -147,7 +260,7 @@ def graphify_update(target, out_dir):
     must(["graphify", "update", target], env={"GRAPHIFY_OUT": out_dir})
 
 
-def graph_paths(home, slug):
+def graph_paths_at(home, slug):
     root = os.path.join(repo_home(home, slug), "graph")
     return {
         "root": root,
@@ -157,9 +270,20 @@ def graph_paths(home, slug):
     }
 
 
-def core_graph_present(home, slug):
-    p = graph_paths(home, slug)
+def graph_present_at(home, slug):
+    p = graph_paths_at(home, slug)
     return os.path.exists(p["commit"]) and os.path.exists(os.path.join(p["out"], "graph.json"))
+
+
+def graph_paths(home, slug):
+    """Paths of the core graph in the home that holds it. "legacy" marks a graph found in an older home of
+    this repo: readers use it, writers leave it alone."""
+    at = serving(home, slug, graph_present_at)
+    return dict(graph_paths_at(home, at), home=at, legacy=at != slug)
+
+
+def core_graph_present(home, slug):
+    return graph_present_at(home, serving(home, slug, graph_present_at))
 
 
 def missing_cores(home, slug):
@@ -173,11 +297,39 @@ def missing_cores(home, slug):
     return missing
 
 
-def advance_core_graph(repo, paths, target):
+def core_owner(st, home):
+    """The jj repo that owns the core graph's workspace: the home's managed clone for a GitHub repo, so no
+    checkout of the user's carries it, else the checkout itself."""
+    gh = github_origin(st["repo"])
+    if not gh:
+        return st["repo"]
+    clone = os.path.join(repo_home(home, st["repo_slug"]), "repo")
+    ensure_clone(clone_url(*gh), clone)
+    return clone
+
+
+def ensure_commit(owner, commit, source):
+    """Make commit (resolved in source) present in owner, fetching it when owner lacks it."""
+    if owner == source:
+        return
+    try:
+        commit_of(owner, commit)
+        return
+    except CoreError:
+        pass
+    jj(owner, "git", "fetch")
+    try:
+        commit_of(owner, commit)
+    except CoreError:
+        raise CoreError(f"commit {commit[:12]} of {source} is not on the remote, so the core graph kept in "
+                        f"{owner} cannot move to it; push it first")
+
+
+def advance_core_graph(owner, paths, target):
     """Move the core graph workspace to target and rebuild the graph. Caller holds the lock."""
     if not os.path.isdir(paths["ws"]):
         os.makedirs(os.path.dirname(paths["ws"]), exist_ok=True)
-        jj(repo, "workspace", "add", "--name", CORE_WORKSPACE, "-r", "trunk()", paths["ws"])
+        jj(owner, "workspace", "add", "--name", CORE_WORKSPACE, "-r", target, paths["ws"])
     jj(paths["ws"], "new", target)
     graphify_update(paths["ws"], paths["out"])
     with open(paths["commit"], "w") as f:
@@ -188,14 +340,19 @@ def graph_core_lens(st, home):
     """Init: build the core graph at trunk, or move a present one forward to trunk."""
     repo, slug = st["repo"], st["repo_slug"]
     paths = graph_paths(home, slug)
+    if paths["legacy"]:
+        return {"status": "done", "summary": f"core graph found in older home {repo_home(home, paths['home'])}, "
+                                              "used read-only and not moved"}
     with locked(home, slug):
         trunk = commit_of(repo, "trunk()")
         current = read_text(paths["commit"]) if core_graph_present(home, slug) else None
         if current == trunk:
             return {"status": "done", "summary": f"core graph already at {trunk[:12]}"}
-        if current is not None and not is_ancestor(repo, current, trunk):
+        owner = core_owner(st, home)
+        ensure_commit(owner, trunk, repo)
+        if current is not None and not is_ancestor(owner, current, trunk):
             return {"status": "done", "summary": f"core graph at {current[:12]} is not behind trunk, left as is"}
-        advance_core_graph(repo, paths, trunk)
+        advance_core_graph(owner, paths, trunk)
     how = "built" if current is None else "advanced"
     return {"status": "done", "summary": f"{how} core graph at {trunk[:12]}"}
 
@@ -208,15 +365,22 @@ def graph_lens(run_dir, st, home):
     ws = read_json(os.path.join(run_dir, "workspace.json"))
     slug = st["repo_slug"]
     paths = graph_paths(home, slug)
-    snap = os.path.join(paths["root"], "snapshots", st["run_id"])
+    snap = os.path.join(repo_home(home, slug), "graph", "snapshots", st["run_id"])
     with locked(home, slug):
         if not core_graph_present(home, slug):
             raise CoreError("the core graph is missing; run /lens:init")
         core_commit = read_text(paths["commit"])
         base = ws["base_commit"]
-        update_core = ws["mode"] == "trunk" and base != core_commit and is_ancestor(st["repo"], core_commit, base)
+        update_core = False
+        if ws["mode"] == "trunk" and base != core_commit and not paths["legacy"]:
+            owner = core_owner(st, home)
+            try:
+                ensure_commit(owner, base, st["repo"])
+                update_core = is_ancestor(owner, core_commit, base)
+            except CoreError:
+                pass  # a stale or unpushed checkout: leave the core, rebuild this run's snapshot below
         if update_core:
-            advance_core_graph(st["repo"], paths, base)
+            advance_core_graph(owner, paths, base)
             core_commit = base
         if os.path.exists(snap):
             shutil.rmtree(snap)
@@ -258,8 +422,8 @@ def cleanup_lens(run_dir, st):
 # ---- markdown cores ------------------------------------------------------
 
 
-def core_dirs(home, slug, kind):
-    """Map of scope -> directory holding that scope's core files."""
+def core_dirs_at(home, slug, kind):
+    """Map of scope -> directory holding that scope's core files, in one home."""
     base = repo_home(home, slug)
     sub = "conventions" if kind == "conventions" else ""
     found = {}
@@ -275,12 +439,25 @@ def core_dirs(home, slug, kind):
     return found
 
 
+def core_dirs(home, slug, kind):
+    """core_dirs_at in the home that holds the core: the repo's own, else an older home of the same repo."""
+    return core_dirs_at(home, serving(home, slug, lambda h, s: bool(core_dirs_at(h, s, kind))), kind)
+
+
 def core_exists(home, slug, kind):
     return bool(core_dirs(home, slug, kind))
 
 
-def service_roots(home, slug):
-    services = os.path.join(repo_home(home, slug), "services")
+CORE_PRESENT = {
+    "graph": graph_present_at,
+    "conventions": lambda h, s: bool(core_dirs_at(h, s, "conventions")),
+    "contract-layers": lambda h, s: bool(core_dirs_at(h, s, "contract-layers")),
+}
+
+
+def service_roots(home, slug, kind):
+    at = serving(home, slug, CORE_PRESENT[kind])
+    services = os.path.join(repo_home(home, at), "services")
     roots = {}
     if os.path.isdir(services):
         for svc in os.listdir(services):
@@ -293,7 +470,7 @@ def service_roots(home, slug):
 def resolve(home, slug, kind, paths):
     """Core files that apply to the given repo-relative paths, service first."""
     dirs = core_dirs(home, slug, kind)
-    roots = service_roots(home, slug)
+    roots = service_roots(home, slug, kind)
     files = []
     for path in paths:
         for svc, root in sorted(roots.items(), key=lambda x: -len(x[1])):

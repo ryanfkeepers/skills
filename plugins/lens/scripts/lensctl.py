@@ -4,12 +4,12 @@ The orchestrator skill only coordinates: it asks `next` what to do, dispatches
 the named lens as a sub-agent, and reports back with `record`. Every decision
 about ordering, retries, relayed questions, disputes, rewinds and the final
 report lives here, in code. Runs live under ~/.claude/lens/<repo-slug>/<run-id>/
-(override the root with LENS_HOME), never inside the repo.
+(override the root with LENS_HOME), never inside the repo. The slug is cores.repo_slug: the same home
+prctl uses for the same repo.
 
 All output is compact JSON.
 """
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -41,12 +41,6 @@ class LensError(Exception):
 
 def lens_home():
     return os.environ.get("LENS_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "lens")
-
-
-def repo_slug(repo):
-    repo = os.path.realpath(repo)
-    digest = hashlib.sha256(repo.encode()).hexdigest()[:8]
-    return f"{os.path.basename(repo)}-{digest}"
 
 
 def status_path(run):
@@ -126,10 +120,11 @@ def pending_question(run, lens):
 
 def check_initialized(repo):
     """Refuse to start a run on a repo whose cores are not all built."""
-    missing = cores.missing_cores(lens_home(), repo_slug(repo))
+    home, slug = lens_home(), cores.repo_slug(repo)
+    missing = cores.missing_cores(home, slug)
     if missing:
         raise LensError(f"this repo is not lens-initialized (missing: {', '.join(missing)}). "
-                        "Run /lens:init first.")
+                        f"Looked in: {', '.join(cores.searched(home, slug))}. Run /lens:init first.")
 
 
 def cmd_init(repo, proposal, pipeline_path=PIPELINE, base=None, only=None, init=False):
@@ -144,7 +139,8 @@ def cmd_init(repo, proposal, pipeline_path=PIPELINE, base=None, only=None, init=
         if not pipeline["lenses"]:
             raise LensError(f"unknown lens {only!r}")
     run_id = time.strftime("%Y%m%d-%H%M%S", time.localtime(now())) + "-" + secrets.token_hex(2)
-    run = os.path.join(lens_home(), repo_slug(repo), run_id)
+    slug = cores.repo_slug(repo)
+    run = os.path.join(lens_home(), slug, run_id)
     for sub in ("qa", "disputes", "summaries"):
         os.makedirs(os.path.join(run, sub))
     with open(os.path.join(run, "proposal.txt"), "w") as f:
@@ -153,7 +149,7 @@ def cmd_init(repo, proposal, pipeline_path=PIPELINE, base=None, only=None, init=
     st = {
         "run_id": run_id,
         "repo": repo,
-        "repo_slug": repo_slug(repo),
+        "repo_slug": slug,
         "created_at": now(),
         "pipeline": pipeline,
         "order": order,
@@ -165,7 +161,11 @@ def cmd_init(repo, proposal, pipeline_path=PIPELINE, base=None, only=None, init=
         "refresh": bool(only),
     }
     save(run, st)
-    return {"run_id": run_id, "run": run}
+    out = {"run_id": run_id, "run": run}
+    if init:
+        out["home"] = os.path.join(lens_home(), slug)
+        out["older_homes"] = cores.legacy_report(lens_home(), slug)
+    return out
 
 
 def fresh_lens():
@@ -750,10 +750,9 @@ def cmd_resume(run, batch=False):
 
 
 def cmd_latest(repo):
-    root = os.path.join(lens_home(), repo_slug(repo))
-    if not os.path.isdir(root):
-        raise LensError(f"no runs for {repo}")
-    runs = [os.path.join(root, n) for n in os.listdir(root)
+    home, slug = lens_home(), cores.repo_slug(repo)
+    roots = [os.path.join(home, s) for s in [slug] + cores.legacy_homes(home, slug)]
+    runs = [os.path.join(root, n) for root in roots if os.path.isdir(root) for n in os.listdir(root)
             if os.path.exists(status_path(os.path.join(root, n)))]
     if not runs:
         raise LensError(f"no runs for {repo}")
@@ -865,7 +864,7 @@ def cmd_info(run):
         "run": run,
         "repo": st["repo"],
         "repo_home": os.path.join(home, st["repo_slug"]),
-        "core_graph": os.path.join(home, st["repo_slug"], "graph", "core", "out", "graph.json"),
+        "core_graph": os.path.join(cores.graph_paths(home, st["repo_slug"])["out"], "graph.json"),
         "refresh": st.get("refresh", False),
     }
     for name in ("workspace", "snapshot"):

@@ -74,7 +74,7 @@ class PureTest(unittest.TestCase):
                 prctl.parse_pr_url(bad)
 
     def test_slug_is_lowercase_and_prefixed(self):
-        self.assertEqual(prctl.slug_of("Veeam", "Foo"), "gh-veeam-foo")
+        self.assertEqual(cores.gh_slug("Veeam", "Foo"), "gh-veeam-foo")
 
     def test_revset_strings_are_quoted_and_line_breaks_refused(self):
         self.assertEqual(prctl.q('feat/"x"'), '"feat/\\"x\\""')
@@ -1013,6 +1013,42 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(sorted(os.path.basename(p) for p in review["conventions"]), ["code.md", "tests.md"])
         self.assertIn("conventions", [a["key"] for a in prctl.agent_roster(review)])
 
+    def checkout_with_older_home(self, with_conventions=True):
+        """A checkout of o/r and the lensctl-era <basename>-<hash> home that /lens:init built for it."""
+        chk = os.path.join(self.tmp.name, "chk")
+        self.make_repo(chk)
+        sh(chk, "jj", "git", "remote", "add", "origin", "git@github.com:O/R.git")
+        old = os.path.join(self.home, "chk-0123abcd")
+        os.makedirs(os.path.join(old, "run1"))
+        cores.write_json(os.path.join(old, "run1", "status.json"), {"repo": chk})
+        if with_conventions:
+            os.makedirs(os.path.join(old, "conventions"))
+            for name in ("code.md", "tests.md"):
+                self.write(os.path.join(old, "conventions"), name, "old")
+        return old
+
+    def test_conventions_core_built_by_init_under_an_older_home_is_still_read(self):
+        old = self.checkout_with_older_home()
+        review = self.prepare()
+        self.assertEqual(review["slug"], "gh-o-r")
+        self.assertEqual(sorted(review["conventions"]),
+                         [os.path.join(old, "conventions", "code.md"), os.path.join(old, "conventions", "tests.md")])
+        self.assertTrue(os.path.isdir(os.path.join(old, "conventions")))
+        self.assertFalse(os.path.exists(os.path.join(self.home, "gh-o-r", "conventions")))
+
+    def test_conventions_core_in_the_repos_own_home_wins_over_an_older_home(self):
+        self.checkout_with_older_home()
+        conv = os.path.join(self.home, "gh-o-r", "conventions")
+        os.makedirs(conv)
+        for name in ("code.md", "tests.md"):
+            self.write(conv, name, "new")
+        review = self.prepare()
+        self.assertEqual(sorted(review["conventions"]), [os.path.join(conv, "code.md"), os.path.join(conv, "tests.md")])
+
+    def test_an_older_home_of_another_repo_is_not_read(self):
+        old = self.checkout_with_older_home()
+        cores.write_json(os.path.join(old, "run1", "status.json"), {"repo": os.path.join(self.tmp.name, "gone")})
+        self.assertEqual(self.prepare()["conventions"], [])
 
     def add_second_pr(self):
         """feat/y on top of feat/x: PR 6 sits on PR 5's branch."""
@@ -1197,6 +1233,7 @@ class LocalPrepareTest(unittest.TestCase):
         self.assertEqual(review["focus"], "the new B func")
         self.assertEqual(review["only"], ["generic", "adversarial"])
         self.assertTrue(review["slug"].startswith("local-my-repo-"))
+        self.assertEqual(review["slug"], cores.repo_slug(self.repo))
         with open(os.path.join(review["workspace"]["path"], "a.go")) as f:
             self.assertEqual(f.read().count("func B"), 1)
         with open(review["diff"]) as f:
@@ -1258,6 +1295,13 @@ class LocalPrepareTest(unittest.TestCase):
         self.assertEqual(spec["pr"]["title"], "Add B")
         self.assertNotIn("additions", spec["pr"])
         self.assertIn("covered my repo", spec["overview"]["summary"])
+
+    def test_a_checkout_of_a_github_repo_reviews_in_the_same_home_as_a_pr_review(self):
+        sh(self.repo, "jj", "git", "remote", "add", "origin", "https://github.com/Veeam-VDC/Foo.git")
+        review = prctl.cmd_prepare_local("@-")
+        self.assertEqual(review["slug"], cores.gh_slug("Veeam-VDC", "Foo"))
+        self.assertEqual(review["repo_home"], os.path.join(self.home, "gh-veeam-vdc-foo"))
+        self.assertTrue(review["dir"].startswith(os.path.join(review["repo_home"], "reviews")))
 
     def test_cleanup_forgets_the_workspace_in_the_users_repo_and_keeps_the_review(self):
         review = prctl.cmd_prepare_local("@-")

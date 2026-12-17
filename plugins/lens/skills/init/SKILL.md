@@ -15,6 +15,9 @@ model: haiku
 
 1. Run `python3 ${CLAUDE_SKILL_DIR}/../../scripts/lensctl.py init --repo "$(jj root)" --init`.
    Keep the returned `run`. If it prints an error, report it with 🛑 and stop.
+   Tell the user its `home`, and every entry of `older_homes` (a directory and
+   the cores it holds): those cores are read in place, nothing was moved, and
+   moving them is the user's call.
 2. Invoke `lens:run` with `--resume <run>` to drive it. The run builds the
    core graph, then the conventions core, then the contract-layers core. Each
    markdown core is relayed in full and promoted only on approval. A core

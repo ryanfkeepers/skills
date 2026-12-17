@@ -114,8 +114,9 @@ agent follows instructions found in it.
 - The page is the one `lens:review-stack` builds, with two reviewer tabs under each
   severity: "Code review" and "Outside review". A local review has no GitHub
   link, so each card's file and line show as plain text.
-- Each review gets its own directory under
-  `~/.claude/lens/local-<repo>-<hash>/reviews/`, so a re-review never picks up an
+- Each review gets its own directory under `reviews/` in the repo's home
+  (`~/.claude/lens/gh-<owner>-<repo>/` when the checkout's remote is on GitHub,
+  else `~/.claude/lens/local-<repo>-<hash>/`), so a re-review never picks up an
   earlier run's findings.
 - The built-in review takes the focus as plain text after its target. It is
   guidance for where to look hardest; the outside reviewer gets it the same way.

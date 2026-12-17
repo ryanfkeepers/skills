@@ -137,7 +137,8 @@ here runs its code, and no agent follows instructions found in it.
   A new push to the top PR is a new head and a new directory. A local review
   always gets a fresh directory.
 - `conventions` runs only when the repo already has a conventions core under
-  `~/.claude/lens/gh-<owner>-<repo>/conventions/`. `prctl agents` decides.
+  `~/.claude/lens/gh-<owner>-<repo>/conventions/` (the core `/lens:init` builds
+  for that repo), or in an older home of the same repo. `prctl agents` decides.
 - In a stack the page links each finding to the file at the top head, not to a
   PR's files view: the reviewed diff belongs to no single PR.
 - For a quick two-reviewer pass over a change, use `lens:quick-review`.

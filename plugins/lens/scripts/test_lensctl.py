@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cores  # noqa: E402
 import lensctl  # noqa: E402
 
 PIPELINE = {
@@ -79,8 +80,9 @@ class LensctlTest(unittest.TestCase):
     def test_repo_slug_is_stable_and_distinct(self):
         other = os.path.join(self.tmp.name, "x", "repo")
         os.makedirs(other)
-        self.assertEqual(lensctl.repo_slug(self.repo), lensctl.repo_slug(self.repo + "/"))
-        self.assertNotEqual(lensctl.repo_slug(self.repo), lensctl.repo_slug(other))
+        self.assertEqual(cores.repo_slug(self.repo), cores.repo_slug(self.repo + "/"))
+        self.assertNotEqual(cores.repo_slug(self.repo), cores.repo_slug(other))
+        self.assertTrue(cores.repo_slug(self.repo).startswith("local-repo-"))
 
     # ---- next / record ---------------------------------------------------
 
@@ -454,13 +456,47 @@ class LensctlTest(unittest.TestCase):
             lensctl.check_initialized(other)
         self.assertIn("graph, conventions, contract-layers", str(ctx.exception))
         self.assertIn("/lens:init", str(ctx.exception))
-        self.assertFalse(os.path.exists(os.path.join(self.home, lensctl.repo_slug(other))))
+        self.assertFalse(os.path.exists(os.path.join(self.home, cores.repo_slug(other))))
+
+    def test_uninitialized_error_names_every_directory_it_looked_in(self):
+        other = os.path.join(self.tmp.name, "other")
+        os.makedirs(other)
+        old = os.path.join(self.home, "other-0ea2258f")
+        os.makedirs(os.path.join(old, "run1"))
+        lensctl.write_json(os.path.join(old, "run1", "status.json"), {"repo": other})
+        with self.assertRaises(lensctl.LensError) as ctx:
+            lensctl.check_initialized(other)
+        self.assertIn(os.path.join(self.home, cores.repo_slug(other)), str(ctx.exception))
+        self.assertIn(old, str(ctx.exception))
+
+    def test_init_reports_what_older_homes_hold_and_moves_nothing(self):
+        other = os.path.join(self.tmp.name, "other")
+        os.makedirs(other)
+        old = os.path.join(self.home, "other-0ea2258f")
+        os.makedirs(os.path.join(old, "run1"))
+        lensctl.write_json(os.path.join(old, "run1", "status.json"), {"repo": other})
+        os.makedirs(os.path.join(old, "conventions"))
+        for name in ("code.md", "tests.md"):
+            open(os.path.join(old, "conventions", name), "w").close()
+        out = lensctl.cmd_init(other, "p", self.pipeline, init=True)
+        self.assertEqual(out["older_homes"], [{"dir": old, "cores": ["conventions"]}])
+        self.assertEqual(out["home"], os.path.join(self.home, cores.repo_slug(other)))
+        self.assertTrue(os.path.isfile(os.path.join(old, "conventions", "code.md")))
+        self.assertNotIn("older_homes", lensctl.cmd_init(other, "p", self.pipeline))
+
+    def test_latest_finds_a_run_made_under_an_older_home(self):
+        other = os.path.join(self.tmp.name, "other")
+        os.makedirs(other)
+        old_run = os.path.join(self.home, "other-0ea2258f", "run1")
+        os.makedirs(old_run)
+        lensctl.write_json(os.path.join(old_run, "status.json"), {"repo": other, "created_at": 1.0})
+        self.assertEqual(lensctl.cmd_latest(other), {"run": old_run})
 
     def test_main_refuses_a_run_on_an_uninitialized_repo(self):
         other = os.path.join(self.tmp.name, "other")
         os.makedirs(other)
         self.assertEqual(lensctl.main(["init", "--repo", other, "--proposal", "x"]), 1)
-        self.assertFalse(os.path.exists(os.path.join(self.home, lensctl.repo_slug(other))))
+        self.assertFalse(os.path.exists(os.path.join(self.home, cores.repo_slug(other))))
         self.assertEqual(lensctl.main(["init", "--repo", other, "--init"]), 0)
         self.assertEqual(lensctl.main(["init", "--repo", other, "--proposal", "x", "--only", "conventions"]), 0)
 

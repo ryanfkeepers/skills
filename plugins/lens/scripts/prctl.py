@@ -11,13 +11,19 @@ a right answer: clones the PR's repo, makes a jj
 workspace at the PR head, lists the reviewers to dispatch, collects and checks
 what they return, and writes the spec that visualize-pr-review renders.
 
-Layout, under ~/.claude/lens/ (override with LENS_HOME), never inside any repo:
+Layout, under ~/.claude/lens/ (override with LENS_HOME), never inside any repo. A repo has one home,
+named by cores.repo_slug, the same one lensctl (/lens:init, /lens:run) uses; a review of a local revision with no
+GitHub origin lives in local-<name>-<hash>/ instead:
 
-  gh-<owner>-<repo>/repo/            managed jj clone
-  gh-<owner>-<repo>/conventions/     optional conventions core, placed by the user
+  gh-<owner>-<repo>/repo/            managed jj clone; also owns the core graph's workspace
+  gh-<owner>-<repo>/conventions/     conventions core, built by /lens:init (read here, never written)
+  gh-<owner>-<repo>/graph/core/      core graph that /lens:init builds; reviews never read or write it
   gh-<owner>-<repo>/prs/<n>-<head7>/ one review (<bottom>to<top>-<head7> for a stack): review.json, diff.patch,
                                      workspace/, findings/, collected.json, triage/<id>.json (one row per
                                      finding, from the one pr-triage agent), triaged.json (the rows merged)
+  gh-<owner>-<repo>/reviews/<head7>-*/ one review of a local revision (prepare-local)
+
+A core found only in an older home of the same repo (lensctl's <basename>-<hash>) is read from there.
 
 All output is compact JSON; a failure prints {"error": ...} and exits 1.
 """
@@ -100,10 +106,6 @@ def parse_pr_url(url):
     if owner in (".", "..") or repo in (".", ".."):
         raise PrError(f"not a GitHub PR url: {url!r}")
     return owner, repo, int(number)
-
-
-def slug_of(owner, repo):
-    return f"gh-{owner}-{repo}".lower()
 
 
 def q(text):
@@ -900,7 +902,7 @@ def cmd_compose(rdir, out):
 
 
 def clone_url(owner, repo):
-    return f"https://github.com/{owner}/{repo}.git"
+    return cores.clone_url(owner, repo)
 
 
 def gh_json(cmd):
@@ -940,12 +942,7 @@ def ensure_remote(clone, name, url):
 
 
 def ensure_clone(owner, repo, clone):
-    if os.path.isdir(os.path.join(clone, ".jj")):
-        return
-    if os.path.exists(clone):
-        shutil.rmtree(clone)
-    os.makedirs(os.path.dirname(clone), exist_ok=True)
-    cores.must(["jj", "--no-pager", "git", "clone", clone_url(owner, repo), clone])
+    cores.ensure_clone(clone_url(owner, repo), clone)
 
 
 def ensure_default_branch(owner, repo, clone, repo_home):
@@ -1098,7 +1095,7 @@ def cmd_prepare(urls, only=None, focus=""):
     if len({n for _, _, n in parsed}) != len(parsed):
         raise PrError("the same PR is listed twice")
     owner, repo, _ = parsed[0]
-    slug = slug_of(owner, repo)
+    slug = cores.gh_slug(owner, repo)
     home = lens_home()
     repo_home = cores.repo_home(home, slug)
     clone = os.path.join(repo_home, "repo")
@@ -1193,7 +1190,7 @@ def cmd_prepare_local(rev, focus="", full=False):
     workspace at the head gives the reviewers a tree to read, and cleanup forgets it again."""
     repo = os.path.realpath(cores.must(["jj", "--no-pager", "root"]))
     name = os.path.basename(repo)
-    slug = "local-" + re.sub(r"[^a-z0-9_-]", "-", name.lower()) + "-" + hashlib.sha256(repo.encode()).hexdigest()[:6]
+    slug = cores.repo_slug(repo)
     head = cores.commit_of(repo, f"heads({rev})")
     base = cores.commit_of(repo, f"fork_point(roots({rev})-)")
     diff_text = cores.jj(repo, "diff", "--git", "--from", base, "--to", head)

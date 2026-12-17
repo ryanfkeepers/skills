@@ -43,7 +43,7 @@ are in, with no clone (`prepare-local --full`).
 
 Separate from the pipeline: no run, no `lensctl`. `scripts/prctl.py prepare`
 makes a managed jj clone of the PRs' repo under `~/.claude/lens/gh-<owner>-<repo>/`
-with a head workspace at the top head. The controller then starts every reviewer at once:
+(the same home `/lens:init` and `/lens:run` use for that repo) with a head workspace at the top head. The controller then starts every reviewer at once:
 
 - `pr-lens` once per lens (blast-radius, concurrency, correctness,
   error-contract, failure-modes, integration-correctness, performance,
@@ -82,17 +82,34 @@ the PR agents both load it, so the two cannot drift.
 ## Storage
 
 Nothing is written inside the repo. Everything lives under
-`~/.claude/lens/<repo-slug>/` (override with `LENS_HOME`):
+`~/.claude/lens/<repo-slug>/` (override with `LENS_HOME`). A repo has one home,
+named the same way by `lensctl` and `prctl` (`cores.repo_slug`): `gh-<owner>-<repo>`
+(lowercase) when the checkout's `upstream`, else `origin`, remote is on GitHub, so every
+checkout and worktree of that repo, and every PR review, share it; otherwise
+`local-<basename>-<sha256(realpath)[:8]>`.
 
 ```
+repo/                  managed jj clone of a GitHub repo; owns the core graph's workspace
 graph/core/            central graphify graph tracking trunk, in its own jj workspace
-graph/snapshots/<run>/ per-run base + live snapshots
+graph/snapshots/<run>/ per-run base + live snapshots (a run clones the core, then rebuilds the clone)
 conventions/           repo conventions core (user-approved markdown)
 contract-layers.md     contract-layer core (user-approved markdown)
 services/<svc>/        per-service overrides of the two cores
+prs/<n>-<head7>/       one PR review (prctl); reviews/ holds reviews of local revisions
 <run-id>/              status.json, qa/, disputes/, summaries/, workspace/ (the
                        run's jj workspace), and every lens artifact (terse JSON)
 ```
+
+The core graph's workspace is registered in `repo/`, never in a checkout of yours, so any
+checkout can run against it. Init clones `repo/` on first use (network) and fetches trunk
+into it; a trunk that is not pushed cannot move the core, and the error says so. A repo with
+no GitHub remote keeps the core graph's workspace in the checkout itself.
+
+Homes made before this naming (lensctl's `<basename>-<hash>`) are found by the runs they
+recorded and read in place: a core missing from the repo's own home is read from an older
+home of the same repo. Nothing is moved or deleted; new writes go to the repo's own home.
+`/lens:init` lists what older homes hold, and the "not lens-initialized" error names every
+directory it looked in.
 
 ## Lens order
 
