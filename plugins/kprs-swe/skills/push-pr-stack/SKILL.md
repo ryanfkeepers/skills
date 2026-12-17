@@ -7,6 +7,7 @@ description: >-
   reviewers, creating PRs, and returning URLs. Use when the
   user wants to push changes and open PRs, push a stacked PR series,
   or ship work to GitHub.
+model: haiku
 ---
 
 # Push PR Changes

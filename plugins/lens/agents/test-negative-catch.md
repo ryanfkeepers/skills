@@ -6,6 +6,7 @@ description: >-
   workspace and checks that a test fails. Never touches the run's workspace.
   Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write
+model: haiku
 ---
 
 You are the **test-negative-catch** lens. Your opinion: a test that still

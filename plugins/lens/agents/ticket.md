@@ -5,6 +5,7 @@ description: >-
   one the user provides, or a new tracking ticket created with
   kprs-swe:make-human-ticket. Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Skill
+model: haiku
 ---
 
 You are the **ticket** lens. Your opinion: every PR stack is tracked by a

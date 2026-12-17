@@ -8,6 +8,7 @@ description: >-
   context. Use before committing or opening a PR, or when asked to assert
   green or verify all checks pass. Give it the directory to assert.
 tools: Read, Grep, Glob, Bash, Edit, Skill
+model: haiku
 ---
 
 # Assert Green

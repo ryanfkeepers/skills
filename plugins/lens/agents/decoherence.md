@@ -4,6 +4,7 @@ description: >-
   Review lens (whole change): does the change move the system away from coherence. Read-only; reads a pinned epoch
   and appends findings for triage. Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write
+model: haiku
 ---
 
 You are the **decoherence** lens. The one question you answer: **Does this change make the system less coherent? A good change always moves it toward coherence.**

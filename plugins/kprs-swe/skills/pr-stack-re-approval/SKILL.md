@@ -15,6 +15,7 @@ description: >-
   /pr-stack-re-approval.
 argument-hint: "<pr-url>"
 disable-model-invocation: true
+model: haiku
 ---
 
 # PR Stack Re-Approval

@@ -4,6 +4,7 @@ description: >-
   Detect and run all linters for the current repo, fix every error.
   Use when asked to lint, fix lint errors, clean up lint warnings, or
   make the linter pass.
+model: haiku
 ---
 
 # Lint Fix

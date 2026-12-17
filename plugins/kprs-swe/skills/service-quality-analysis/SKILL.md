@@ -14,6 +14,7 @@ description: >
   don't say "quality". Requires graphify-out/graph.json in every repo
   analysed. Not for line-level code review.
 user_invocable: true
+model: haiku
 ---
 
 # service-quality-analysis

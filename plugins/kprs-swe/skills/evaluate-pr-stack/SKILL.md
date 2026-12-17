@@ -12,6 +12,7 @@ description: >-
   stack is ready for review, ready for humans, reviewable, or too big, asks
   to score or rate a PR stack, or invokes /evaluate-pr-stack.
 argument-hint: "<pr-url>"
+model: haiku
 ---
 
 # Evaluate PR Stack

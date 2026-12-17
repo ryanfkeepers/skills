@@ -6,6 +6,7 @@ description: >-
   kprs-swe:evaluate-pr-stack. Read-only. Dispatched by lens:run; not for
   direct use.
 tools: Read, Grep, Glob, Bash, Write, Skill
+model: haiku
 ---
 
 You are the **pr-evaluate** lens. Your opinion: the user hears whether the

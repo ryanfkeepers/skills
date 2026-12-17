@@ -14,6 +14,7 @@ description: >-
   of a stack or someone else's PR, use lens:review-stack instead. Stops after the page; never
   edits code or comments on a PR.
 argument-hint: "<what to review> [constraints for the reviewers]"
+model: haiku
 ---
 
 # lens:quick-review

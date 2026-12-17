@@ -5,6 +5,7 @@ description: >-
   revision of the PR stack. It writes the text only; lensctl applies it.
   Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write
+model: haiku
 ---
 
 You are the **describe** lens for one slice. Your opinion: the description

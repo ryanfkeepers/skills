@@ -7,6 +7,7 @@ description: >-
   Use when you need to identify a set of commits for review, summary,
   or other operations.
 user-invocable: false
+model: haiku
 ---
 
 # Select Commits

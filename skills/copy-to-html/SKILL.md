@@ -7,6 +7,7 @@ description: >-
   invokes /copy-to-html, or asks to copy something "as html", "as rich
   text", or "to my clipboard" for pasting into an email, Teams message,
   or Confluence page.
+model: haiku
 ---
 
 # Copy to HTML

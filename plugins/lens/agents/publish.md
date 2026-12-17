@@ -6,6 +6,7 @@ description: >-
   starting the lens run is the user's go-ahead for PRs. Dispatched by
   lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Skill
+model: haiku
 ---
 
 You are the **publish** lens. Starting `/lens:run` was the user's explicit

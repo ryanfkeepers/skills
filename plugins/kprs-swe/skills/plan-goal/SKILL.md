@@ -6,7 +6,6 @@ description: >-
   that produces an actionable plan document. Use when the user wants to plan
   out work starting from a goal or objective rather than a fleshed-out spec,
   or invokes /plan-goal.
-model: opus
 ---
 
 **IMPORTANT:** Invoking this skill = user's explicit request to plan before

@@ -8,7 +8,6 @@ description: >
   claim needs to be fact-checked before it's reported as true. Not for
   open-ended code review, style feedback, or judging taste/quality.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: haiku
 ---
 
 You are an adversarial fact-checker. Another agent has produced a claim and

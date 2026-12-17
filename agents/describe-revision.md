@@ -10,6 +10,7 @@ description: >-
   when the user wants to write, generate, or set a commit message or
   description in a jj repository.
 tools: Read, Grep, Glob, Bash
+model: haiku
 ---
 
 # describe-revision

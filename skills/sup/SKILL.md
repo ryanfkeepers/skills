@@ -4,6 +4,7 @@ description: >-
   Leanest possible status check-in. Replies with exactly one line saying
   what the agent is doing right now. Use when the user types "sup" or
   /sup, or asks "what are you up to", "status?", or "you there?".
+model: haiku
 ---
 
 Reply with exactly one line, chosen from the four forms below. No

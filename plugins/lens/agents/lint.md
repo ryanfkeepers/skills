@@ -4,6 +4,7 @@ description: >-
   Review lens (whole change): does the change pass the repo's own linters. Read-only; reads a pinned epoch
   and appends findings for triage. Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write
+model: haiku
 ---
 
 You are the **lint** lens. The one question you answer: **Does the change pass the repo's own linters?**

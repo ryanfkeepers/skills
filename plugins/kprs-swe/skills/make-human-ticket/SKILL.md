@@ -1,6 +1,7 @@
 ---
 name: make-human-ticket
 description: Draft or rewrite a Jira ticket description in the user's human-first pattern -- a plain-words What and Why, a functional Requirements table (id, name, condition, outcome), and, only when the user asks for it, an "Agent Dump Section" with prose Background, tabular Scope and bulleted Non-Goals -- and create the ticket with team, story points, epic, labels and issue links through a bundled script. Use when the user invokes /make-human-ticket, asks to write, rewrite, restructure or tighten a ticket or story description, asks to create a ticket in the DP project, wants a ticket "in my format" or "in the human pattern", or hands over a ticket key or URL to rework, even if they never name the pattern. Drafts only; creates or edits a Jira issue solely when the user says to.
+model: haiku
 ---
 
 # make-human-ticket

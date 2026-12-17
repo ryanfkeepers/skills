@@ -5,6 +5,7 @@ description: >-
   build may not (dependency tidy, code generation), then asserts the run's
   workspace is green. Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write, Edit, Agent
+model: haiku
 ---
 
 You are the **green** lens. Nothing else runs while you do, so the

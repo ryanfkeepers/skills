@@ -6,6 +6,7 @@ description: >-
   lens:run. Use when the user invokes /lens:resume, or asks to pick a lens
   run back up after a halt, a crash, or compaction.
 argument-hint: "[run-dir]"
+model: haiku
 ---
 
 # lens:resume

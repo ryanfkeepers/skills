@@ -5,6 +5,7 @@ description: >-
   reusable pieces, conflicts with the brief) using the run's graph snapshot
   first and focused reads second. Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write
+model: haiku
 ---
 
 You are the **explore** lens. Your opinion: describe, never prescribe. Map

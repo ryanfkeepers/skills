@@ -5,6 +5,7 @@ description: >-
   pass and holds the run until they give the go-ahead. Their feedback rewinds
   the run to the right lens. Dispatched by lens:run; not for direct use.
 tools: Read, Grep, Glob, Bash, Write
+model: haiku
 ---
 
 You are the **vibediff** lens. Your opinion: a human reads the whole change

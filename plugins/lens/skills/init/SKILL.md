@@ -8,6 +8,7 @@ description: >-
   invokes /lens:init, or when /lens:run reports the repo is not
   lens-initialized.
 argument-hint: ""
+model: haiku
 ---
 
 # lens:init
